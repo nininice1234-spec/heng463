@@ -684,7 +684,10 @@
     <div class="weather-box" id="weather-box">
       <div class="row-between">
         <div class="chips" id="city-chips"></div>
-        <button class="btn btn-sm" id="btn-add-city" style="padding:4px 9px">+ 城市</button>
+        <div class="row" style="gap:5px;flex-shrink:0;">
+          <button class="btn btn-sm" id="btn-refresh-weather" style="padding:4px 9px">刷新</button>
+          <button class="btn btn-sm" id="btn-add-city" style="padding:4px 9px">+ 城市</button>
+        </div>
       </div>
       <div class="weather-main">
         <div>
@@ -1089,25 +1092,29 @@
     }
   }
 
-  /* ==================== Real-time City Weather (Open-Meteo, 100% Free) ==================== */
-  function weatherCodeText(code) {
-    if (code === 0) return '晴朗';
-    if (code <= 3) return '多云';
-    if (code <= 48) return '有雾';
-    if (code <= 57) return '细雨';
-    if (code <= 67) return '有雨';
-    if (code <= 77) return '有雪';
-    if (code <= 82) return '阵雨';
-    if (code >= 95) return '雷阵雨';
-    return '阴';
+  /* ==================== Real-time City Weather (wttr.in China-friendly + Fallback) ==================== */
+  function wwoCodeToZh(code, fallbackStr = '') {
+    const c = Number(code);
+    if (c === 113) return '晴朗';
+    if (c === 116) return '多云';
+    if (c === 119 || c === 122) return '阴天';
+    if (c === 143 || c === 248 || c === 260) return '轻雾';
+    if ([176, 263, 266, 293, 296, 353].includes(c)) return '小雨';
+    if ([299, 302, 356].includes(c)) return '中雨';
+    if ([305, 308, 359].includes(c)) return '大雨';
+    if ([200, 386, 389].includes(c)) return '雷阵雨';
+    if ([179, 182, 185, 227, 230, 323, 326, 329, 332, 335, 338, 368, 371].includes(c)) return '雨雪';
+    if (/[\u4e00-\u9fa5]/.test(fallbackStr)) return fallbackStr;
+    return '多云';
   }
 
   function windLevelText(kmh) {
-    if (kmh < 6) return '微风';
-    if (kmh < 12) return '2级轻风';
-    if (kmh < 20) return '3级和风';
-    if (kmh < 29) return '4级清风';
-    if (kmh < 39) return '5级劲风（注意挡风）';
+    const v = Number(kmh) || 0;
+    if (v < 6) return '微风';
+    if (v < 12) return '2级轻风';
+    if (v < 20) return '3级和风';
+    if (v < 29) return '4级清风';
+    if (v < 39) return '5级劲风（注意挡风）';
     return '6级以上大风';
   }
 
@@ -1117,45 +1124,40 @@
     $('w-detail').textContent = '';
 
     try {
-      const geoRes = await fetchWithTimeout(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=1&language=zh&format=json`,
+      const res = await fetchWithTimeout(
+        `https://wttr.in/${encodeURIComponent(cityName)}?format=j1&lang=zh`,
         { method: 'GET' },
         10000
       );
-      const geo = await geoRes.json();
-      const loc = geo.results?.[0];
-      if (!loc) throw new Error('没找到这个城市');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const cur = data.current_condition?.[0];
+      const day = data.weather?.[0];
+      if (!cur || !day) throw new Error('天气数据格式异常');
 
-      const wRes = await fetchWithTimeout(
-        `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1`,
-        { method: 'GET' },
-        10000
-      );
-      const w = await wRes.json();
-      const cur = w.current;
-      const day = w.daily;
-      const temp = Math.round(cur.temperature_2m);
-      const feels = Math.round(cur.apparent_temperature);
-      const tMax = Math.round(day.temperature_2m_max[0]);
-      const tMin = Math.round(day.temperature_2m_min[0]);
-      const rainProb = day.precipitation_probability_max?.[0] ?? 0;
-      const cond = weatherCodeText(cur.weather_code);
-      const wind = windLevelText(cur.wind_speed_10m);
+      const temp = Math.round(Number(cur.temp_C));
+      const feels = Math.round(Number(cur.FeelsLikeC));
+      const tMax = Math.round(Number(day.maxtempC));
+      const tMin = Math.round(Number(day.mintempC));
+      const rainProb = Math.max(0, ...((day.hourly || []).map(h => Number(h.chanceofrain) || 0)));
+      const rawZh = cur.lang_zh?.[0]?.value || cur.weatherDesc?.[0]?.value || '';
+      const cond = wwoCodeToZh(cur.weatherCode, rawZh);
+      const wind = windLevelText(cur.windspeedKmph);
 
       currentWeather = {
         city: cityName,
         temp, feels, tMax, tMin, rainProb, cond, wind,
         summary: `${cityName}今天${cond}，当前 ${temp}°C（体感 ${feels}°C），全天 ${tMin}~${tMax}°C，${wind}，降雨概率 ${rainProb}%`
       };
-      localStorage.setItem('suyi_last_weather', JSON.stringify(currentWeather));
+      localStorage.setItem('suyi_last_weather_' + cityName, JSON.stringify(currentWeather));
       renderWeatherUI();
     } catch (e) {
-      const cached = localStorage.getItem('suyi_last_weather');
+      const cached = localStorage.getItem('suyi_last_weather_' + cityName);
       if (cached) {
         currentWeather = JSON.parse(cached);
-        renderWeatherUI('（离线显示上次记录）');
+        renderWeatherUI('（显示上次记录）');
       } else {
-        $('w-cond').textContent = `${cityName} 天气暂未连通（搭配时可在下方手写冷暖）`;
+        $('w-cond').textContent = `${cityName} 天气暂未连通，点右上「刷新」重试`;
       }
     }
   }
@@ -2000,6 +2002,8 @@ ${guide || '（本次为纯文字追问）'}
       renderCityChips();
       fetchCityWeather(activeCity);
     });
+
+    $('btn-refresh-weather').addEventListener('click', () => fetchCityWeather(activeCity));
 
     $('btn-add-city').addEventListener('click', () => {
       renderCityManageList();
