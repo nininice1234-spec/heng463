@@ -1,0 +1,2393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#F7F4EE">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<title>素衣 · 私属衣橱</title>
+<style>
+  :root {
+    --bg: #F7F4EE;
+    --card: #FFFFFF;
+    --surface: #F1ECE3;
+    --border: #E8E1D5;
+    --text: #26221E;
+    --muted: #8C847A;
+    --muted-light: #B2AAA0;
+    --accent: #8C6A54;
+    --accent-soft: #F3ECE6;
+    --accent-dark: #6E513F;
+    --green-bg: #EEF4EE;
+    --green-ink: #3E6B48;
+    --amber-bg: #F8F1E3;
+    --amber-ink: #8E6528;
+    --red-bg: #F7EAE8;
+    --red-ink: #9A443C;
+    --radius: 16px;
+    --radius-sm: 10px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* PIN Lock Overlay */
+  #pin-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: var(--bg);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  #pin-overlay.show { display: flex; }
+  .pin-title { font-size: 18px; font-weight: 400; letter-spacing: 2px; margin-bottom: 8px; }
+  .pin-sub { font-size: 12px; color: var(--muted); margin-bottom: 24px; }
+  .pin-dots { display: flex; gap: 14px; margin-bottom: 28px; }
+  .pin-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--accent); transition: background 0.15s; }
+  .pin-dot.filled { background: var(--accent); }
+  .pin-pad { display: grid; grid-template-columns: repeat(3, 68px); gap: 14px; }
+  .pin-key {
+    height: 54px; border-radius: 27px; border: 1px solid var(--border); background: var(--card);
+    color: var(--text); font-size: 20px; font-weight: 400; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pin-key:active { background: var(--surface); }
+  .pin-err { height: 20px; margin-top: 14px; font-size: 12px; color: var(--red-ink); }
+
+  /* Top Sticky Navigation */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(247, 244, 238, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: calc(10px + var(--safe-top)) 14px 10px;
+    border-bottom: 1px solid rgba(232, 225, 213, 0.7);
+  }
+  .topbar-inner {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .nav-pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nav-pills::-webkit-scrollbar { display: none; }
+  .nav-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13.5px;
+    font-weight: 400;
+    padding: 7px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .nav-btn.active { background: var(--accent); color: #FFFFFF; }
+  .profile-chip {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 400;
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .profile-chip:active { background: var(--surface); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted-light); }
+  .status-dot.ready { background: var(--green-ink); }
+
+  /* Main Container */
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 14px 14px calc(86px + var(--safe-bottom));
+  }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* Cards & Controls */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 15px;
+    margin-bottom: 12px;
+  }
+  .card-title { font-size: 15px; font-weight: 400; color: var(--text); margin: 0 0 4px; }
+  .helper { font-size: 12px; color: var(--muted); margin: 0; font-weight: 400; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+  /* Buttons */
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 400;
+    padding: 8px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+  .btn-primary:active { background: var(--accent-dark); }
+  .btn-soft { background: var(--accent-soft); border-color: transparent; color: var(--accent-dark); }
+  .btn-danger { background: var(--red-bg); border-color: transparent; color: var(--red-ink); }
+  .btn-sm { padding: 5px 11px; font-size: 12px; }
+  .btn-block { width: 100%; padding: 11px 16px; font-size: 14px; }
+
+  /* Filter Chips */
+  .chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .chip.active { background: var(--text); border-color: var(--text); color: #FFFFFF; }
+
+  /* Weather Strip */
+  .weather-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 12px;
+    margin-bottom: 12px;
+  }
+  .weather-main {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .weather-temp {
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--text);
+  }
+  .weather-detail {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+    text-align: right;
+  }
+
+  /* Wardrobe Grid */
+  .wardrobe-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .garment-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  @media (min-width: 560px) {
+    .garment-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  }
+  .garment-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s, opacity 0.15s;
+    position: relative;
+  }
+  .garment-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+  .garment-card.laundry { opacity: 0.62; }
+  .garment-thumb {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+  .garment-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .badge-num {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--text);
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+  .badge-laundry {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    background: rgba(142, 101, 40, 0.88);
+    color: #fff;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+  .badge-photo-state {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 999px;
+  }
+  .badge-photo-state.dual {
+    background: rgba(62, 107, 72, 0.88);
+    color: #fff;
+  }
+  .badge-photo-state.single {
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--muted);
+  }
+  .garment-meta { padding: 7px 8px 8px; }
+  .garment-name {
+    font-size: 12.5px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .garment-tags {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+
+  /* Empty State */
+  .empty-box {
+    text-align: center;
+    padding: 36px 20px;
+    background: var(--card);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+  }
+  .empty-box p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+
+  /* Sub-tabs inside Styling */
+  .seg-bar {
+    display: flex;
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 3px;
+    margin-bottom: 12px;
+  }
+  .seg-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 400;
+    padding: 7px 6px;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .seg-btn.active {
+    background: var(--card);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+
+  /* Upload Dropzone */
+  .upload-box {
+    border: 1.5px dashed var(--border);
+    border-radius: 12px;
+    background: var(--bg);
+    padding: 16px 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .upload-box:active { border-color: var(--accent); }
+  .preview-strip { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .preview-item {
+    position: relative;
+    width: 84px;
+    height: 104px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .preview-item img { width: 100%; height: 100%; object-fit: cover; }
+  .preview-del {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(38, 34, 30, 0.72);
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Outfit Result Card */
+  .outfit-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .outfit-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .outfit-title { font-size: 14.5px; font-weight: 400; color: var(--text); }
+  .outfit-board {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .outfit-piece {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    text-align: center;
+  }
+  .outfit-piece img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; }
+  .outfit-piece-label {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 4px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .outfit-reason {
+    font-size: 13px;
+    color: var(--text);
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 10px 12px;
+    line-height: 1.6;
+  }
+  .outfit-tip { margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+  /* Size Check Verdict */
+  .verdict-pill { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; margin-bottom: 8px; }
+  .verdict-green { background: var(--green-bg); color: var(--green-ink); }
+  .verdict-amber { background: var(--amber-bg); color: var(--amber-ink); }
+  .verdict-red { background: var(--red-bg); color: var(--red-ink); }
+  .size-rows { margin-top: 10px; border-top: 1px solid var(--border); }
+  .size-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .size-row-label { color: var(--muted); flex-shrink: 0; width: 72px; }
+  .size-row-val { color: var(--text); flex: 1; text-align: right; }
+
+  /* Form Fields */
+  .field-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select, .field textarea {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-size: 13.5px;
+    font-family: inherit;
+    outline: none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--accent);
+    background: var(--card);
+  }
+  .field textarea { min-height: 68px; resize: vertical; }
+
+  /* Modal */
+  .modal-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    background: rgba(38, 34, 30, 0.42);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-mask.show { display: flex; }
+  @media (min-width: 600px) { .modal-mask { align-items: center; padding: 20px; } }
+  .modal-sheet {
+    background: var(--card);
+    width: 100%;
+    max-width: 560px;
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: 20px 20px 0 0;
+    padding: 18px 16px calc(22px + var(--safe-bottom));
+  }
+  @media (min-width: 600px) { .modal-sheet { border-radius: 20px; padding: 20px; } }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .modal-title { font-size: 16px; font-weight: 400; }
+  .modal-close {
+    border: none;
+    background: var(--surface);
+    color: var(--text);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  /* Dual photo viewer */
+  .dual-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .photo-slot {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+    aspect-ratio: 4 / 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .photo-slot img { width: 100%; height: 100%; object-fit: cover; }
+  .photo-slot-cap {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    background: rgba(38, 34, 30, 0.72);
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  /* Laundry toggle bar in garment modal */
+  .laundry-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+
+  /* Live Status Banner */
+  .status-bar {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-size: 12.5px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+  }
+  .status-bar.show { display: flex; }
+  .status-bar.err { background: var(--red-bg); color: var(--red-ink); }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(140, 106, 84, 0.25);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.75s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Floating Add Button */
+  .fab {
+    position: fixed;
+    right: 18px;
+    bottom: calc(20px + var(--safe-bottom));
+    z-index: 90;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 18px;
+    font-size: 13.5px;
+    font-weight: 400;
+    box-shadow: 0 6px 20px rgba(110, 81, 63, 0.28);
+    cursor: pointer;
+  }
+  .fab:active { transform: scale(0.97); }
+  .hidden { display: none !important; }
+  .mt-8 { margin-top: 8px; }
+  .mt-12 { margin-top: 12px; }
+  .mb-8 { margin-bottom: 8px; }
+  .mb-12 { margin-bottom: 12px; }
+</style>
+</head>
+<body>
+
+<!-- Optional 4-digit PIN Overlay -->
+<div id="pin-overlay">
+  <div class="pin-title">素衣</div>
+  <div class="pin-sub">输入 4 位密码进入</div>
+  <div class="pin-dots" id="pin-dots">
+    <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+  </div>
+  <div class="pin-pad" id="pin-pad">
+    <button class="pin-key" data-k="1">1</button>
+    <button class="pin-key" data-k="2">2</button>
+    <button class="pin-key" data-k="3">3</button>
+    <button class="pin-key" data-k="4">4</button>
+    <button class="pin-key" data-k="5">5</button>
+    <button class="pin-key" data-k="6">6</button>
+    <button class="pin-key" data-k="7">7</button>
+    <button class="pin-key" data-k="8">8</button>
+    <button class="pin-key" data-k="9">9</button>
+    <button class="pin-key" data-k="clr" style="font-size:13px;color:var(--muted)">清空</button>
+    <button class="pin-key" data-k="0">0</button>
+    <button class="pin-key" data-k="del" style="font-size:13px;color:var(--muted)">退格</button>
+  </div>
+  <div class="pin-err" id="pin-err"></div>
+</div>
+
+<!-- Sticky Top Bar -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <nav class="nav-pills" id="main-nav">
+      <button class="nav-btn active" data-tab="wardrobe">衣橱</button>
+      <button class="nav-btn" data-tab="style">搭配</button>
+    </nav>
+    <button class="profile-chip" id="btn-open-profile">
+      <span class="status-dot" id="api-dot"></span>
+      <span>我的档案</span>
+    </button>
+  </div>
+</header>
+
+<main class="container">
+  <div class="status-bar" id="global-status">
+    <div class="spinner" id="status-spin"></div>
+    <span id="status-text"></span>
+  </div>
+
+  <!-- PAGE 1: WARDROBE -->
+  <section class="page active" id="page-wardrobe">
+    <div class="wardrobe-bar">
+      <div class="chips" id="cat-chips">
+        <button class="chip active" data-cat="全部">全部</button>
+        <button class="chip" data-cat="上装">上装</button>
+        <button class="chip" data-cat="下装">下装</button>
+        <button class="chip" data-cat="连衣裙">连衣裙</button>
+        <button class="chip" data-cat="外套">外套</button>
+        <button class="chip" data-cat="鞋包">鞋包</button>
+        <button class="chip" data-cat="缺上身">缺上身照</button>
+        <button class="chip" data-cat="脏衣篓">脏衣篓</button>
+      </div>
+      <span class="helper" id="wardrobe-count" style="white-space:nowrap">0 件</span>
+    </div>
+
+    <div id="wardrobe-grid" class="garment-grid"></div>
+    <div id="wardrobe-empty" class="empty-box hidden">
+      <p id="wardrobe-empty-text">衣橱还是空的。直接截网购订单商品图，或拍一张衣服照片传进来，AI 会自动帮你建档。</p>
+      <button class="btn btn-primary" id="btn-empty-add">传入第一件衣服</button>
+    </div>
+  </section>
+
+  <!-- PAGE 2: STYLING -->
+  <section class="page" id="page-style">
+    <div class="seg-bar" id="style-seg">
+      <button class="seg-btn active" data-mode="daily">今日搭配</button>
+      <button class="seg-btn" data-mode="hero">围绕搭</button>
+      <button class="seg-btn" data-mode="shop">种草试配</button>
+      <button class="seg-btn" data-mode="keep">收货留退</button>
+      <button class="seg-btn" data-mode="saved">已收藏</button>
+    </div>
+
+    <!-- Real-time City Weather Strip (shared by daily & hero) -->
+    <div class="weather-box" id="weather-box">
+      <div class="row-between">
+        <div class="chips" id="city-chips"></div>
+        <button class="btn btn-sm" id="btn-add-city" style="padding:4px 9px">+ 城市</button>
+      </div>
+      <div class="weather-main">
+        <div>
+          <span class="weather-temp" id="w-temp">--°</span>
+          <span class="helper" id="w-cond" style="margin-left:6px">正在获取实时天气...</span>
+        </div>
+        <div class="weather-detail" id="w-detail"></div>
+      </div>
+    </div>
+
+    <!-- Mode A: Daily -->
+    <div id="style-daily" class="card">
+      <div class="field">
+        <label>今天去哪儿或有什么小要求（可留空）</label>
+        <input type="text" id="daily-note" autocomplete="off">
+      </div>
+      <div class="row-between">
+        <span class="helper" id="daily-laundry-hint">AI 会亲眼看真图拼板与你的参考照</span>
+        <button class="btn btn-primary" id="btn-run-daily">帮我搭 3 套</button>
+      </div>
+    </div>
+
+    <!-- Mode B: Hero Garment -->
+    <div id="style-hero" class="card hidden">
+      <div class="row-between mb-8">
+        <span class="helper">选一件今天想穿的主角单品（自动排除脏衣篓）</span>
+        <button class="btn btn-sm btn-soft" id="btn-pick-hero">从衣橱选一件</button>
+      </div>
+      <div id="hero-selected-box" class="mb-12 hidden"></div>
+      <div class="field">
+        <label>补充说明（可留空）</label>
+        <input type="text" id="hero-note" autocomplete="off">
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-run-hero">围绕它搭 3 套</button>
+    </div>
+
+    <!-- Mode C: Shop Try-Match + Size & Buyer Reviews (up to 5 images first + follow-up补图) -->
+    <div id="style-shop" class="card hidden">
+      <p class="helper mb-8">买前一站式把关：把衣服网图、尺码表、以及评论里的买家秀（比如“163/120斤穿M刚好”）一起丢进来（首次最多 5 张，看完结果还能继续补发新图追问）。</p>
+      <div class="upload-box" id="shop-upload-box">
+        <span class="helper">点击上传款式图 / 尺码表 / 买家秀截图（首次最多 5 张）</span>
+      </div>
+      <input type="file" id="shop-file" accept="image/*" multiple class="hidden">
+      <div class="preview-strip" id="shop-preview"></div>
+      <div class="row-between mt-12 mb-8">
+        <span class="helper">穿着季节</span>
+        <div class="chips" id="shop-season-chips">
+          <button class="chip" data-val="春季">春</button>
+          <button class="chip" data-val="夏季">夏</button>
+          <button class="chip active" data-val="秋季">秋</button>
+          <button class="chip" data-val="冬季">冬</button>
+        </div>
+      </div>
+      <div class="row-between mb-12" id="shop-layer-row">
+        <span class="helper">预计穿几件</span>
+        <div class="chips" id="shop-layer-chips">
+          <button class="chip active" data-val="穿1件（贴身单穿，里面不加内搭）">1件单穿</button>
+          <button class="chip" data-val="穿2件（里面加薄打底衫或薄打底裤）">2件薄叠</button>
+          <button class="chip" data-val="穿3件（里面加厚毛衣或加绒厚打底裤）">3件厚叠</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>纠结点、面料弹性或补充说明（可留空）</label>
+        <input type="text" id="shop-note" autocomplete="off">
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-run-shop">深度分析：买不买、选哪码、怎么搭</button>
+    </div>
+
+    <!-- Mode D: Keep or Return Verdict (up to 4 try-on photos) -->
+    <div id="style-keep" class="card hidden">
+      <p class="helper mb-8">网购到货纠结留不留？上传 1-4 张你的对镜试穿实拍图（正面、侧面、细节都行），AI 会结合你的身形铁律与现有衣橱，认真分析给「留下 / 退货」判决。</p>
+      <div class="upload-box" id="keep-upload-box">
+        <span class="helper">点击上传试穿实拍图（最多 4 张）</span>
+      </div>
+      <input type="file" id="keep-file" accept="image/*" multiple class="hidden">
+      <div class="preview-strip" id="keep-preview"></div>
+      <div class="field mt-12">
+        <label>你试穿时的真实感受或纠结点（可留空，如腰有点松、面料偏软）</label>
+        <input type="text" id="keep-note" autocomplete="off">
+      </div>
+      <button class="btn btn-primary btn-block" id="btn-run-keep">帮我判决：留还是退？</button>
+    </div>
+
+    <!-- Mode E: Saved Outfits -->
+    <div id="style-saved" class="hidden">
+      <div id="saved-list"></div>
+      <div id="saved-empty" class="empty-box hidden">
+        <p>还没有收藏的搭配。遇到喜欢的方案，点右上角「收藏这套」就会留在这里。</p>
+      </div>
+    </div>
+
+    <!-- Results area for A/B/C/D -->
+    <div id="style-results"></div>
+
+    <!-- Follow-up: append 1-3 extra images / buyer reviews & ask more -->
+    <div id="followup-box" class="card hidden">
+      <div class="card-title" style="font-size:14px;">还有重要细节图或买家秀？继续补发追问</div>
+      <p class="helper mb-8">不用重来，AI 会记住刚才的分析结论，结合你新补的 1-3 张图或追问接着判断。</p>
+      <div class="upload-box" id="fu-upload-box" style="padding:12px;">
+        <span class="helper">点击补传 1-3 张新图（可选，如评论区买家秀/细节图）</span>
+      </div>
+      <input type="file" id="fu-file" accept="image/*" multiple class="hidden">
+      <div class="preview-strip" id="fu-preview"></div>
+      <div class="field mt-12">
+        <label>想继续追问什么（可留空）</label>
+        <input type="text" id="fu-note" autocomplete="off">
+      </div>
+      <button class="btn btn-soft btn-block" id="btn-run-fu">结合新图继续分析</button>
+    </div>
+    <div id="followup-thread"></div>
+
+    <div id="reroll-wrap" class="hidden" style="text-align:center;margin:6px 0 14px;">
+      <button class="btn btn-soft" id="btn-reroll">不满意？避开这几套换一批</button>
+    </div>
+  </section>
+</main>
+
+<!-- Floating Add Button -->
+<button class="fab" id="fab-add">+ 收入衣服</button>
+<input type="file" id="batch-add-files" accept="image/*" multiple class="hidden">
+
+<!-- MODAL: Garment Detail / Edit / Try-on / Laundry -->
+<div class="modal-mask" id="modal-garment">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span class="modal-title" id="gm-modal-title">单品档案</span>
+      <button class="modal-close" data-close="modal-garment">×</button>
+    </div>
+
+    <div class="dual-photos">
+      <div class="photo-slot" id="slot-main">
+        <img id="gm-main-img" alt="">
+        <span class="photo-slot-cap">主图 · 点击更换</span>
+      </div>
+      <div class="photo-slot" id="slot-tryon">
+        <img id="gm-tryon-img" class="hidden" alt="">
+        <span class="helper" id="gm-tryon-empty" style="padding:10px;text-align:center">点击补传上身实拍<br>（选填，让 AI 看真实版型）</span>
+        <span class="photo-slot-cap hidden" id="gm-tryon-cap">上身照 · 点击更换</span>
+      </div>
+    </div>
+    <input type="file" id="gm-main-file" accept="image/*" class="hidden">
+    <input type="file" id="gm-tryon-file" accept="image/*" class="hidden">
+
+    <div class="laundry-bar">
+      <div>
+        <div style="font-size:13px;" id="gm-laundry-label">当前状态：干净可穿</div>
+        <div class="helper">丢进脏衣篓后，今日搭配会自动跳过这件</div>
+      </div>
+      <button class="btn btn-sm" id="btn-toggle-laundry">丢进脏衣篓</button>
+    </div>
+
+    <div class="row-between mb-12">
+      <span class="helper">可结合主图与上身照重新识别</span>
+      <button class="btn btn-sm btn-soft" id="btn-gm-reanalyze">AI 重新识别</button>
+    </div>
+
+    <div class="field">
+      <label>单品名称</label>
+      <input type="text" id="gm-name" autocomplete="off">
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label>分类</label>
+        <select id="gm-cat">
+          <option value="上装">上装</option>
+          <option value="下装">下装</option>
+          <option value="连衣裙">连衣裙</option>
+          <option value="外套">外套</option>
+          <option value="鞋包">鞋包</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>版型松紧</label>
+        <select id="gm-fit">
+          <option value="修身">修身</option>
+          <option value="合身">合身</option>
+          <option value="微宽松">微宽松</option>
+          <option value="宽松">宽松</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>主色系</label>
+        <input type="text" id="gm-color" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>适合季节</label>
+        <select id="gm-season">
+          <option value="四季">四季</option>
+          <option value="春秋">春秋</option>
+          <option value="夏">夏</option>
+          <option value="冬">冬</option>
+          <option value="秋冬">秋冬</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label>领口 / 长度 / 真实上身感受</label>
+      <textarea id="gm-notes"></textarea>
+    </div>
+
+    <div class="row-between mt-12">
+      <button class="btn btn-danger" id="btn-gm-delete">移除这件</button>
+      <button class="btn btn-primary" id="btn-gm-save">保存修改</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Pick Hero Garment -->
+<div class="modal-mask" id="modal-pick">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span class="modal-title">选一件今天的主角单品</span>
+      <button class="modal-close" data-close="modal-pick">×</button>
+    </div>
+    <div id="pick-grid" class="garment-grid"></div>
+  </div>
+</div>
+
+<!-- MODAL: Manage Cities -->
+<div class="modal-mask" id="modal-city">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span class="modal-title">常用城市管理</span>
+      <button class="modal-close" data-close="modal-city">×</button>
+    </div>
+    <p class="helper mb-12">把你常待的 2-3 个城市加进来，以后一点就能自动查实时温度、体感、风力和降雨。</p>
+    <div class="row mb-12">
+      <input type="text" id="new-city-input" autocomplete="off" style="flex:1;border:1px solid var(--border);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:13.5px;outline:none;">
+      <button class="btn btn-primary" id="btn-confirm-add-city">添加城市</button>
+    </div>
+    <div id="city-manage-list" class="row"></div>
+  </div>
+</div>
+
+<!-- MODAL: My Profile & Settings -->
+<div class="modal-mask" id="modal-profile">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span class="modal-title">我的身材档案与设置</span>
+      <button class="modal-close" data-close="modal-profile">×</button>
+    </div>
+
+    <div class="card" style="background:var(--bg);border-style:dashed;padding:12px;">
+      <div class="row-between mb-8">
+        <span style="font-size:13px;">我的身形参考照（选填，1-2 张）</span>
+        <button class="btn btn-sm btn-soft" id="btn-add-body-photo">上传参考照</button>
+      </div>
+      <p class="helper">只保存在你自己的手机本地，挡脸或不挡脸都可以。搭配与避雷时 AI 会亲眼结合你的肩颈、比例与肤色判断。</p>
+      <input type="file" id="body-photo-file" accept="image/*" multiple class="hidden">
+      <div class="preview-strip" id="body-photo-strip"></div>
+    </div>
+
+    <div class="field-grid">
+      <div class="field"><label>身高 (cm)</label><input type="text" id="pf-height" autocomplete="off"></div>
+      <div class="field"><label>体重 (斤或kg)</label><input type="text" id="pf-weight" autocomplete="off"></div>
+      <div class="field"><label>净腰围 (cm)</label><input type="text" id="pf-waist" autocomplete="off"></div>
+      <div class="field"><label>净臀围 (cm)</label><input type="text" id="pf-hip" autocomplete="off"></div>
+      <div class="field"><label>大腿围 (cm)</label><input type="text" id="pf-thigh" autocomplete="off"></div>
+      <div class="field"><label>冬季叠穿余量 (cm)</label><input type="text" id="pf-winter" autocomplete="off"></div>
+    </div>
+
+    <div class="field">
+      <label>身形特点与穿搭铁律</label>
+      <textarea id="pf-rules"></textarea>
+    </div>
+    <div class="field">
+      <label>绝对雷区（不喜欢的版型、领口或风格）</label>
+      <textarea id="pf-avoid"></textarea>
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+    <div class="field">
+      <label>Google Gemini API Key（仅存本机，用于看图识衣、搭配与尺码避雷）</label>
+      <input type="password" id="pf-apikey" autocomplete="off">
+      <div class="helper mt-8">免费获取地址：<a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--accent)">aistudio.google.com/apikey</a></div>
+    </div>
+
+    <div class="field">
+      <label>4 位数字打开密码（留空表示不设密码锁）</label>
+      <input type="text" id="pf-pin" maxlength="4" inputmode="numeric" autocomplete="off">
+    </div>
+
+    <div class="row-between mt-12 mb-12">
+      <button class="btn btn-sm" id="btn-export-backup">导出衣橱备份</button>
+      <button class="btn btn-sm" id="btn-import-backup">恢复备份文件</button>
+      <input type="file" id="import-backup-file" accept=".json" class="hidden">
+    </div>
+
+    <button class="btn btn-primary btn-block" id="btn-save-profile">保存档案与设置</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  /* ==================== IndexedDB Storage ==================== */
+  const DB_NAME = 'suyi_wardrobe_db_v1';
+  const DB_VER = 1;
+  let db = null;
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VER);
+      req.onupgradeneeded = (e) => {
+        const d = e.target.result;
+        if (!d.objectStoreNames.contains('garments')) d.createObjectStore('garments', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('outfits')) d.createObjectStore('outfits', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv', { keyPath: 'key' });
+      };
+      req.onsuccess = () => { db = req.result; resolve(db); };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbGetAll(store) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readonly');
+      const req = tx.objectStore(store).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbPut(store, val) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(val);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  function dbDelete(store, key) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function kvGet(key, fallback) {
+    const all = await dbGetAll('kv');
+    const found = all.find(x => x.key === key);
+    return found ? found.val : fallback;
+  }
+  async function kvSet(key, val) {
+    await dbPut('kv', { key, val });
+  }
+
+  /* ==================== App State ==================== */
+  const DEFAULT_PROFILE = {
+    height: '',
+    weight: '',
+    waist: '',
+    hip: '',
+    thigh: '',
+    winter: '臀围与大腿围各留 4-6cm 余量',
+    rules: '圆脸、梨形身材；严守上窄下宽，优先修身上衣配遮腿型的阔腿裤或半裙，上衣偏好 V 领或亨利领修饰脸型。',
+    avoid: '避免上下都宽松显臃肿；避免紧绷卡胯下装；慎选贴脖高领和过度松垮风。'
+  };
+
+  let garments = [];
+  let savedOutfits = [];
+  let bodyPhotos = [];
+  let profile = { ...DEFAULT_PROFILE };
+  let cities = ['广州', '中山'];
+  let activeCity = '广州';
+  let currentWeather = null;
+
+  let activeCat = '全部';
+  let activeStyleMode = 'daily';
+  let activeShopSeason = '秋季';
+  let activeShopLayer = '穿1件（贴身单穿，里面不加内搭）';
+  let selectedHeroId = null;
+  let shopImgList = [];
+  let keepImgList = [];
+  let fuImgList = [];
+  let lastAnalysisContext = '';
+  let editingGarmentId = null;
+  let cachedModelName = null;
+
+  let lastGeneratedOutfits = [];
+  let lastShopImgForSave = null;
+  let recentCombos = []; // Used when user clicks "换一批"
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ==================== Status Helper ==================== */
+  function setStatus(msg, { loading = false, err = false, autoHide = 0 } = {}) {
+    const bar = $('global-status');
+    const spin = $('status-spin');
+    const text = $('status-text');
+    if (!msg) { bar.classList.remove('show', 'err'); return; }
+    text.textContent = msg;
+    bar.classList.add('show');
+    bar.classList.toggle('err', !!err);
+    spin.style.display = loading ? 'block' : 'none';
+    if (autoHide > 0) {
+      clearTimeout(window._stTimer);
+      window._stTimer = setTimeout(() => bar.classList.remove('show'), autoHide);
+    }
+  }
+
+  /* ==================== Real-time City Weather (Open-Meteo, 100% Free) ==================== */
+  function weatherCodeText(code) {
+    if (code === 0) return '晴朗';
+    if (code <= 3) return '多云';
+    if (code <= 48) return '有雾';
+    if (code <= 57) return '细雨';
+    if (code <= 67) return '有雨';
+    if (code <= 77) return '有雪';
+    if (code <= 82) return '阵雨';
+    if (code >= 95) return '雷阵雨';
+    return '阴';
+  }
+
+  function windLevelText(kmh) {
+    if (kmh < 6) return '微风';
+    if (kmh < 12) return '2级轻风';
+    if (kmh < 20) return '3级和风';
+    if (kmh < 29) return '4级清风';
+    if (kmh < 39) return '5级劲风（注意挡风）';
+    return '6级以上大风';
+  }
+
+  async function fetchCityWeather(cityName) {
+    $('w-temp').textContent = '--°';
+    $('w-cond').textContent = `正在查 ${cityName} 实时天气...`;
+    $('w-detail').textContent = '';
+
+    try {
+      const geoRes = await fetchWithTimeout(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=1&language=zh&format=json`,
+        { method: 'GET' },
+        10000
+      );
+      const geo = await geoRes.json();
+      const loc = geo.results?.[0];
+      if (!loc) throw new Error('没找到这个城市');
+
+      const wRes = await fetchWithTimeout(
+        `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1`,
+        { method: 'GET' },
+        10000
+      );
+      const w = await wRes.json();
+      const cur = w.current;
+      const day = w.daily;
+      const temp = Math.round(cur.temperature_2m);
+      const feels = Math.round(cur.apparent_temperature);
+      const tMax = Math.round(day.temperature_2m_max[0]);
+      const tMin = Math.round(day.temperature_2m_min[0]);
+      const rainProb = day.precipitation_probability_max?.[0] ?? 0;
+      const cond = weatherCodeText(cur.weather_code);
+      const wind = windLevelText(cur.wind_speed_10m);
+
+      currentWeather = {
+        city: cityName,
+        temp, feels, tMax, tMin, rainProb, cond, wind,
+        summary: `${cityName}今天${cond}，当前 ${temp}°C（体感 ${feels}°C），全天 ${tMin}~${tMax}°C，${wind}，降雨概率 ${rainProb}%`
+      };
+      localStorage.setItem('suyi_last_weather', JSON.stringify(currentWeather));
+      renderWeatherUI();
+    } catch (e) {
+      const cached = localStorage.getItem('suyi_last_weather');
+      if (cached) {
+        currentWeather = JSON.parse(cached);
+        renderWeatherUI('（离线显示上次记录）');
+      } else {
+        $('w-cond').textContent = `${cityName} 天气暂未连通（搭配时可在下方手写冷暖）`;
+      }
+    }
+  }
+
+  function renderWeatherUI(suffix = '') {
+    if (!currentWeather) return;
+    $('w-temp').textContent = `${currentWeather.temp}°`;
+    $('w-cond').textContent = `${currentWeather.cond} · 体感 ${currentWeather.feels}° ${suffix}`;
+    $('w-detail').innerHTML = `全天 ${currentWeather.tMin}° ~ ${currentWeather.tMax}°<br>${currentWeather.wind} · 降水 ${currentWeather.rainProb}%`;
+  }
+
+  function renderCityChips() {
+    $('city-chips').innerHTML = cities.map(c =>
+      `<button class="chip ${c === activeCity ? 'active' : ''}" data-city="${escHtml(c)}">${escHtml(c)}</button>`
+    ).join('');
+  }
+
+  function renderCityManageList() {
+    $('city-manage-list').innerHTML = cities.map(c => `
+      <span class="chip ${c === activeCity ? 'active' : ''}" style="display:inline-flex;align-items:center;gap:6px;">
+        ${escHtml(c)}
+        ${cities.length > 1 ? `<span data-del-city="${escHtml(c)}" style="cursor:pointer;opacity:0.75;">×</span>` : ''}
+      </span>
+    `).join('');
+  }
+
+  /* ==================== Image Compression & Contact Sheet ==================== */
+  function compressImage(file, maxSide = 760, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          let { width: w, height: h } = img;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
+            else { w = Math.round(w * maxSide / h); h = maxSide; }
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(c.toDataURL('image/jpeg', quality));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImg(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+
+  async function buildContactSheet(list) {
+    const items = list.slice(0, 30);
+    const cols = items.length <= 4 ? Math.max(1, items.length) : (items.length <= 12 ? 4 : 5);
+    const rows = Math.ceil(items.length / cols);
+    const cellW = 220, cellH = 290, pad = 12;
+
+    const c = document.createElement('canvas');
+    c.width = cols * cellW + (cols + 1) * pad;
+    c.height = rows * cellH + (rows + 1) * pad;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#F7F4EE';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    for (let i = 0; i < items.length; i++) {
+      const g = items[i];
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = pad + col * (cellW + pad);
+      const y = pad + row * (cellH + pad);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(x, y, cellW, cellH);
+
+      try {
+        const img = await loadImg(g.mainImg);
+        const imgH = cellH - 36;
+        const scale = Math.max(cellW / img.width, imgH / img.height);
+        const dw = img.width * scale, dh = img.height * scale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, cellW, imgH);
+        ctx.clip();
+        ctx.drawImage(img, x + (cellW - dw) / 2, y + (imgH - dh) / 2, dw, dh);
+        ctx.restore();
+
+        if (g.tryonImg) {
+          const tImg = await loadImg(g.tryonImg);
+          const iw = 74, ih = 94;
+          const ix = x + cellW - iw - 6, iy = y + imgH - ih - 6;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(ix - 2, iy - 2, iw + 4, ih + 4);
+          const ts = Math.max(iw / tImg.width, ih / tImg.height);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(ix, iy, iw, ih);
+          ctx.clip();
+          ctx.drawImage(tImg, ix + (iw - tImg.width * ts) / 2, iy + (ih - tImg.height * ts) / 2, tImg.width * ts, tImg.height * ts);
+          ctx.restore();
+        }
+      } catch {}
+
+      ctx.fillStyle = 'rgba(38, 34, 30, 0.85)';
+      ctx.fillRect(x + 6, y + 6, 46, 24);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(`#${g.num}`, x + 13, y + 23);
+
+      ctx.fillStyle = '#26221E';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(`${g.name || g.category}`.slice(0, 14), x + 8, y + cellH - 13);
+    }
+
+    return c.toDataURL('image/jpeg', 0.82);
+  }
+
+  /* ==================== Gemini API ==================== */
+  function getApiKey() { return (localStorage.getItem('suyi_gemini_key') || '').trim(); }
+
+  async function fetchWithTimeout(url, options, ms = 35000) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try { return await fetch(url, { ...options, signal: ctrl.signal }); }
+    finally { clearTimeout(t); }
+  }
+
+  async function resolveFlashModel(apiKey) {
+    if (cachedModelName) return cachedModelName;
+    const res = await fetchWithTimeout(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { method: 'GET' },
+      15000
+    );
+    if (!res.ok) throw new Error(`模型列表查询失败 (${res.status})，请检查 API Key`);
+    const data = await res.json();
+    const models = (data.models || []).filter(m =>
+      Array.isArray(m.supportedGenerationMethods) &&
+      m.supportedGenerationMethods.includes('generateContent') &&
+      /gemini/i.test(m.name) && /flash/i.test(m.name) &&
+      !/lite|8b|thinking|tts|image-generation|live|audio/i.test(m.name)
+    );
+    models.sort((a, b) => {
+      const score = (n) => /gemini-2\.5-flash$/i.test(n) ? 100 : /gemini-2\.5-flash/i.test(n) ? 90 : /gemini-2\.0-flash$/i.test(n) ? 80 : 50;
+      return score(b.name) - score(a.name);
+    });
+    const pick = models[0]?.name || 'models/gemini-2.5-flash';
+    cachedModelName = pick.startsWith('models/') ? pick : `models/${pick}`;
+    return cachedModelName;
+  }
+
+  function dataUrlToPart(dataUrl) {
+    const [meta, b64] = dataUrl.split(',');
+    const mimeType = (meta.match(/data:(.*?);/) || [])[1] || 'image/jpeg';
+    return { inline_data: { mime_type: mimeType, data: b64 } };
+  }
+
+  async function callGemini({ prompt, images = [], jsonMode = true, onProgress }) {
+    const apiKey = getApiKey();
+    if (!apiKey) {
+      openProfileModal();
+      throw new Error('请先在「我的档案」里填入你的 Google Gemini API Key');
+    }
+    if (onProgress) onProgress('正在连接最新 Gemini 视觉模型...');
+    const model = await resolveFlashModel(apiKey);
+    const shortModel = model.replace('models/', '');
+    if (onProgress) onProgress(`正在用 ${shortModel} 亲眼看图分析...`);
+
+    const parts = [];
+    for (const img of images) if (img) parts.push(dataUrlToPart(img));
+    parts.push({ text: prompt });
+
+    const payload = {
+      contents: [{ parts }],
+      generationConfig: {
+        temperature: 0.65,
+        ...(jsonMode ? { responseMimeType: 'application/json' } : {})
+      }
+    };
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetchWithTimeout(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }, 40000);
+        if (res.status === 429 || res.status === 503) {
+          if (attempt === 1) {
+            if (onProgress) onProgress('接口稍忙，2 秒后自动重试...');
+            await new Promise(r => setTimeout(r, 2200));
+            continue;
+          }
+          throw new Error(`接口当前繁忙 (${res.status})，请稍等几秒再试`);
+        }
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          throw new Error(`请求失败 (${res.status})：${errTxt.slice(0, 120)}`);
+        }
+        const data = await res.json();
+        const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+        if (!text) throw new Error('模型未返回有效内容，请换张清晰的图再试');
+        if (!jsonMode) return text;
+        return JSON.parse(text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+      } catch (e) {
+        lastErr = e.name === 'AbortError' ? new Error('看图分析超时了，请再点一次试试') : e;
+      }
+    }
+    throw lastErr;
+  }
+
+  function buildProfileSummary() {
+    const p = profile;
+    const lines = [];
+    if (p.height) lines.push(`身高：${p.height}cm`);
+    if (p.weight) lines.push(`体重：${p.weight}`);
+    if (p.waist) lines.push(`净腰围：${p.waist}cm`);
+    if (p.hip) lines.push(`净臀围：${p.hip}cm`);
+    if (p.thigh) lines.push(`大腿围：${p.thigh}cm`);
+    if (p.winter) lines.push(`冬季叠穿余量：${p.winter}`);
+    if (p.rules) lines.push(`身形与穿搭铁律：${p.rules}`);
+    if (p.avoid) lines.push(`绝对雷区：${p.avoid}`);
+    return lines.join('\n') || '圆脸梨形身材，严守上窄下宽。';
+  }
+
+  /* ==================== Wardrobe Rendering & Batch Add ==================== */
+  function nextGarmentNum() {
+    return garments.reduce((m, g) => Math.max(m, g.num || 0), 0) + 1;
+  }
+
+  function renderWardrobe() {
+    let filtered = garments;
+    if (activeCat === '缺上身') filtered = garments.filter(g => !g.tryonImg);
+    else if (activeCat === '脏衣篓') filtered = garments.filter(g => !!g.inLaundry);
+    else if (activeCat !== '全部') filtered = garments.filter(g => g.category === activeCat);
+
+    $('wardrobe-count').textContent = `${filtered.length} 件`;
+
+    const laundryCount = garments.filter(g => g.inLaundry).length;
+    $('daily-laundry-hint').textContent = laundryCount > 0
+      ? `将自动跳过脏衣篓里的 ${laundryCount} 件衣物`
+      : 'AI 会亲眼看真图拼板与你的参考照';
+
+    const grid = $('wardrobe-grid');
+    const empty = $('wardrobe-empty');
+
+    if (filtered.length === 0) {
+      grid.innerHTML = '';
+      empty.classList.remove('hidden');
+      $('wardrobe-empty-text').textContent = activeCat === '脏衣篓'
+        ? '脏衣篓空空如也，所有衣服都是干净的。'
+        : (activeCat === '缺上身'
+          ? '太棒了，所有衣服都已经补齐了上身实拍图！'
+          : '衣橱还是空的。直接截网购订单商品图，或拍一张衣服照片传进来，AI 会自动帮你建档。');
+      $('btn-empty-add').classList.toggle('hidden', activeCat === '脏衣篓' || activeCat === '缺上身');
+      return;
+    }
+    empty.classList.add('hidden');
+    grid.innerHTML = filtered.map(g => `
+      <div class="garment-card ${g.inLaundry ? 'laundry' : ''}" data-id="${g.id}">
+        <div class="garment-thumb">
+          <img src="${g.mainImg}" alt="">
+          <span class="badge-num">#${g.num}</span>
+          ${g.inLaundry ? '<span class="badge-laundry">待洗</span>' : ''}
+          <span class="badge-photo-state ${g.tryonImg ? 'dual' : 'single'}">${g.tryonImg ? '双图' : '缺上身'}</span>
+        </div>
+        <div class="garment-meta">
+          <div class="garment-name">${escHtml(g.name || '未命名单品')}</div>
+          <div class="garment-tags">${escHtml([g.fit, g.color, g.season].filter(Boolean).join(' · '))}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function analyzeGarmentImages(mainImg, tryonImg) {
+    const imgs = [mainImg];
+    let extraNote = '';
+    if (tryonImg) {
+      imgs.push(tryonImg);
+      extraNote = '第二张是这件衣服穿在用户身上的实拍图，请重点观察真实上身垂感、衣长位置、领口修饰度与松紧度。';
+    }
+    const prompt = `你是专业的个人穿搭顾问。请看这件衣服的图片。${extraNote}
+返回严格 JSON（不要多余文字）：
+{
+  "name": "简短好懂的单品名称，如 燕麦色V领修身针织衫",
+  "category": "上装|下装|连衣裙|外套|鞋包 之一",
+  "fit": "修身|合身|微宽松|宽松 之一",
+  "color": "准确主色系，如 暖米白、深炭灰、复古蓝",
+  "season": "夏|春秋|冬|秋冬|四季 之一",
+  "notes": "用1-2句大白话写清领口/腰线/面料垂感/衣长等关键细节，若有上身照请写明真实上身效果"
+}`;
+    return await callGemini({ prompt, images: imgs, jsonMode: true });
+  }
+
+  async function handleBatchAdd(files) {
+    if (!files || !files.length) return;
+    const arr = Array.from(files);
+    const hasKey = !!getApiKey();
+
+    for (let i = 0; i < arr.length; i++) {
+      setStatus(`正在收入第 ${i + 1} / ${arr.length} 件衣服${hasKey ? '并自动识别标签' : ''}...`, { loading: true });
+      try {
+        const mainImg = await compressImage(arr[i], 760, 0.82);
+        let meta = { name: `新单品 ${nextGarmentNum()}`, category: '上装', fit: '合身', color: '', season: '春秋', notes: '' };
+        if (hasKey) {
+          try { meta = { ...meta, ...(await analyzeGarmentImages(mainImg, null)) }; }
+          catch { meta.notes = '（暂未自动识别，可点开补充）'; }
+        }
+        const item = {
+          id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          num: nextGarmentNum(),
+          mainImg,
+          tryonImg: null,
+          inLaundry: false,
+          ...meta,
+          createdAt: Date.now()
+        };
+        await dbPut('garments', item);
+        garments.unshift(item);
+        renderWardrobe();
+      } catch (e) {
+        setStatus(`第 ${i + 1} 张处理失败：${e.message}`, { err: true, autoHide: 4000 });
+      }
+    }
+    setStatus(hasKey ? `已收入 ${arr.length} 件衣服并完成建档` : `已收入 ${arr.length} 件（填入 API Key 后可自动识衣）`, { autoHide: 3000 });
+  }
+
+  /* ==================== Garment Detail Modal ==================== */
+  function updateLaundryModalUI(inLaundry) {
+    $('gm-laundry-label').textContent = inLaundry ? '当前状态：在脏衣篓（搭配时自动跳过）' : '当前状态：干净可穿';
+    $('btn-toggle-laundry').textContent = inLaundry ? '洗好了，放回衣橱' : '丢进脏衣篓';
+    $('btn-toggle-laundry').className = inLaundry ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+  }
+
+  function openGarmentModal(id) {
+    const g = garments.find(x => x.id === id);
+    if (!g) return;
+    editingGarmentId = id;
+    $('gm-modal-title').textContent = `#${g.num} ${g.name || '单品档案'}`;
+    $('gm-main-img').src = g.mainImg;
+    if (g.tryonImg) {
+      $('gm-tryon-img').src = g.tryonImg;
+      $('gm-tryon-img').classList.remove('hidden');
+      $('gm-tryon-empty').classList.add('hidden');
+      $('gm-tryon-cap').classList.remove('hidden');
+    } else {
+      $('gm-tryon-img').classList.add('hidden');
+      $('gm-tryon-empty').classList.remove('hidden');
+      $('gm-tryon-cap').classList.add('hidden');
+    }
+    updateLaundryModalUI(!!g.inLaundry);
+    $('gm-name').value = g.name || '';
+    $('gm-cat').value = g.category || '上装';
+    $('gm-fit').value = g.fit || '合身';
+    $('gm-color').value = g.color || '';
+    $('gm-season').value = g.season || '四季';
+    $('gm-notes').value = g.notes || '';
+    $('modal-garment').classList.add('show');
+  }
+
+  /* ==================== Styling Engine ==================== */
+  function renderOutfitCards(outfits, containerEl, { shopImg = null, isSavedList = false } = {}) {
+    if (!outfits || !outfits.length) { containerEl.innerHTML = ''; return; }
+    containerEl.innerHTML = outfits.map((o, idx) => {
+      const piecesHtml = (o.itemNums || []).map(num => {
+        if (num === 'NEW' && shopImg) {
+          return `<div class="outfit-piece"><img src="${shopImg}" alt=""><div class="outfit-piece-label">想买的新衣</div></div>`;
+        }
+        const g = garments.find(x => String(x.num) === String(num).replace('#', ''));
+        if (!g) return '';
+        return `<div class="outfit-piece"><img src="${g.mainImg}" alt=""><div class="outfit-piece-label">#${g.num} ${escHtml(g.name)}</div></div>`;
+      }).join('');
+
+      const actionBtn = isSavedList
+        ? `<button class="btn btn-sm btn-danger" data-del-saved="${o.id}">移除</button>`
+        : `<button class="btn btn-sm btn-soft" data-save-outfit="${idx}">收藏这套</button>`;
+
+      return `
+        <div class="outfit-card">
+          <div class="outfit-head">
+            <span class="outfit-title">${escHtml(o.title || `方案 ${idx + 1}`)}</span>
+            ${actionBtn}
+          </div>
+          <div class="outfit-board">${piecesHtml}</div>
+          <div class="outfit-reason">${escHtml(o.reason || '')}</div>
+          ${o.tip ? `<div class="outfit-tip">细节小提醒：${escHtml(o.tip)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function runStyling(mode, { isReroll = false } = {}) {
+    const cleanGarments = garments.filter(g => !g.inLaundry);
+    if (cleanGarments.length < 2 && mode !== 'shop') {
+      setStatus('当前干净可穿的衣服不足 2 件（检查是不是都在脏衣篓里哦）', { err: true, autoHide: 3500 });
+      return;
+    }
+    if (mode === 'hero' && !selectedHeroId) {
+      setStatus('请先点「从衣橱选一件」选出今天想穿的主角单品', { err: true, autoHide: 3000 });
+      return;
+    }
+    if (mode === 'shop' && !shopImgList.length) {
+      setStatus('请先上传想买的衣服截图', { err: true, autoHide: 3000 });
+      return;
+    }
+
+    if (!isReroll) recentCombos = [];
+
+    try {
+      setStatus('正在把干净衣物的真图拼成高清图板...', { loading: true });
+      const candidates = cleanGarments.slice(0, 30);
+      const sheet = candidates.length ? await buildContactSheet(candidates) : null;
+
+      const listText = candidates.map(g =>
+        `#${g.num} [${g.category}] ${g.name}｜版型:${g.fit}｜颜色:${g.color}｜季节:${g.season}｜细节:${g.notes || '无'}${g.tryonImg ? '（图板右下角小图为其上身实拍）' : ''}`
+      ).join('\n');
+
+      const images = [];
+      let imgGuide = '';
+      let imgIdx = 1;
+
+      if (bodyPhotos.length > 0) {
+        for (const bp of bodyPhotos.slice(0, 2)) {
+          images.push(bp);
+          imgGuide += `第 ${imgIdx++} 张图是用户本人的真实身形参考照，请亲眼观察她的肩颈线条、头肩比、腰线、腿身比例与肤色冷暖。\n`;
+        }
+      }
+      if (sheet) {
+        images.push(sheet);
+        imgGuide += `第 ${imgIdx++} 张图是用户衣橱所有【当前干净可穿】候选单品的真实照片拼板（每件左上角标有 #编号，右下角小图如有则是真实上身效果）。请务必亲眼核对颜色深浅、面料质感、花纹和廓形是否真的和谐，绝不要纯靠文字盲猜！\n`;
+      }
+
+      const weatherInfo = currentWeather ? currentWeather.summary : `${activeCity}（未获取到实时天气）`;
+      const avoidRepeatText = recentCombos.length
+        ? `\n【换一批要求】用户刚看过以下组合不太满意，请彻底换不同的搭配思路和单品组合，不要重复：${recentCombos.join('；')}。`
+        : '';
+
+      let taskDesc = '';
+      if (mode === 'daily') {
+        const note = $('daily-note').value.trim();
+        taskDesc = `【今日实时天气】${weatherInfo}${note ? '\n【用户补充要求】' + note : ''}${avoidRepeatText}
+任务：请结合今日真实温度、体感、风力与降雨情况，从衣橱真图拼板中挑出 3 套最显瘦、最衬气质、色彩质感真实和谐的穿搭方案。`;
+      } else if (mode === 'hero') {
+        const hero = garments.find(x => x.id === selectedHeroId);
+        const note = $('hero-note').value.trim();
+        taskDesc = `【今日实时天气】${weatherInfo}
+任务：用户今天指定一定要穿【#${hero.num} ${hero.name}】作为主角${note ? '，补充要求：' + note : ''}${avoidRepeatText}。请亲眼看真图拼板，围绕 #${hero.num} 给出 3 套最和谐的搭配方案（每套的 itemNums 必须包含 ${hero.num}）。`;
+      } else if (mode === 'shop') {
+        for (const sImg of shopImgList) {
+          images.push(sImg);
+          imgGuide += `第 ${imgIdx++} 张图是用户上传的【想买的新衣款式图、细节图、尺码表或评论区买家秀截图】。\n`;
+        }
+        const note = $('shop-note').value.trim();
+        const wearDesc = activeShopSeason === '冬季'
+          ? '冬季多层叠穿（按档案里的冬季叠穿余量充分留空，允许内搭多件保暖衣物）'
+          : `${activeShopSeason}，${activeShopLayer}`;
+        taskDesc = `【打算穿着场景】${wearDesc}${note ? '\n【用户补充说明】' + note : ''}${avoidRepeatText}
+任务：请亲眼把这几张【想买的新衣】相关截图与用户身形参考照、衣橱真图拼板放在一起认真评估。
+请按真实购物逻辑一步步给结论：
+1. 先判断【买不买】（值得买 / 慎重考虑 / 直接劝退），绝不要敷衍给几个词，必须写出一段 160-300 字认真细致的大白话深度分析（讲透版型领口衣长对圆脸梨形的修饰度、颜色与面料质感、跟现有衣橱的互补度会不会闲置）；
+2. 如果用户传了尺码表或买家秀评论截图（例如某身高体重穿某码的反馈），请务必交叉比对用户的净围度和【${wearDesc}】所需余量，给出明确推荐尺码和腰/臀/大腿判断；如果直接劝退不建议买，尺码栏写明“不建议买，无需选码”即可；
+3. 如果值得买或慎重考虑，再挑出 2-3 套用这件新衣配现有衣橱单品的真实穿搭方案（itemNums 里把新衣写成 "NEW"，现有单品写数字编号）；如果建议直接劝退，outfits 可以为空数组 []。`;
+      }
+
+      const prompt = `你是用户的私人穿搭师，说话真诚实在、用大白话，不吹彩虹屁，分析要认真细致、有理有据。
+【用户身材档案与铁律】
+${buildProfileSummary()}
+
+【图片说明】
+${imgGuide}
+
+【衣橱文字清单（与图板编号一一对应，已排除脏衣篓）】
+${listText || '（暂无现有单品）'}
+
+${taskDesc}
+
+请返回严格 JSON：
+{
+  "verdict": "${mode === 'shop' ? 'green|amber|red 之一（green=值得买，amber=慎重考虑，red=建议劝退）' : ''}",
+  "headline": "${mode === 'shop' ? '一句话核心结论（例如：值得买，推荐拍 L 码，跟衣橱百搭且显瘦）' : ''}",
+  "summary": "${mode === 'shop' ? '一段认真详尽的深度分析（160-300字，用大白话讲透版型显瘦度、颜色质感、以及跟现有衣橱的互补实穿度，绝不敷衍）' : '一句话今日天气与穿搭思路'}",
+  "sizeAdvice": "${mode === 'shop' ? '若图中有尺码表或买家秀，写清：推荐尺码 + 腰围/臀腿余量与买家秀交叉参考；若未传尺码表则留空字符串' : ''}",
+  "outfits": [
+    {
+      "title": "简短方案名（4-8字）",
+      "itemNums": [1, 3],
+      "reason": "用大白话讲清楚为什么这几件真图放一起好看、如何扬长避短显瘦",
+      "tip": "一句话穿法小细节（如塞衣角、挽袖口、挡风建议、配什么鞋包）"
+    }
+  ]
+}`;
+
+      const res = await callGemini({
+        prompt,
+        images,
+        jsonMode: true,
+        onProgress: (m) => setStatus(m, { loading: true })
+      });
+
+      setStatus('');
+      lastGeneratedOutfits = res.outfits || [];
+      lastShopImgForSave = mode === 'shop' ? shopImgList[0] : null;
+      for (const o of lastGeneratedOutfits) {
+        if (Array.isArray(o.itemNums)) recentCombos.push(o.itemNums.map(n => `#${n}`).join('+'));
+      }
+
+      const wrap = $('style-results');
+      let headHtml = '';
+      if (mode === 'shop') {
+        const vMap = {
+          green: { cls: 'verdict-green', txt: '绿灯 · 值得买' },
+          amber: { cls: 'verdict-amber', txt: '黄灯 · 慎重考虑' },
+          red: { cls: 'verdict-red', txt: '红灯 · 建议劝退' }
+        };
+        const lv = vMap[res.verdict] || vMap.amber;
+        headHtml = `
+          <div class="card">
+            <span class="verdict-pill ${lv.cls}">${lv.txt}</span>
+            ${res.headline ? `<div class="card-title" style="font-size:15.5px;margin-bottom:8px;">${escHtml(res.headline)}</div>` : ''}
+            <div class="outfit-reason" style="white-space:pre-line;">${escHtml(res.summary || '')}</div>
+            ${res.sizeAdvice ? `<div class="size-rows"><div class="size-row"><span class="size-row-label">尺码建议</span><span class="size-row-val" style="text-align:left;white-space:pre-line;">${escHtml(res.sizeAdvice)}</span></div></div>` : ''}
+          </div>`;
+        lastAnalysisContext = `【上轮种草评估结论】${res.headline || ''}\n${res.summary || ''}\n${res.sizeAdvice ? '尺码建议：' + res.sizeAdvice : ''}`;
+        $('followup-box').classList.remove('hidden');
+        $('followup-thread').innerHTML = '';
+        fuImgList = [];
+        renderFuPreviews();
+        $('fu-note').value = '';
+      } else {
+        $('followup-box').classList.add('hidden');
+        $('followup-thread').innerHTML = '';
+        if (res.summary) {
+          headHtml = `<div class="card" style="background:var(--accent-soft);border-color:transparent;"><div style="font-size:13.5px;color:var(--accent-dark);line-height:1.65;">${escHtml(res.summary)}</div></div>`;
+        }
+      }
+      wrap.innerHTML = headHtml + '<div id="outfit-cards-inner"></div>';
+      renderOutfitCards(lastGeneratedOutfits, $('outfit-cards-inner'), { shopImg: lastShopImgForSave });
+      $('reroll-wrap').classList.toggle('hidden', !lastGeneratedOutfits.length || mode === 'shop');
+    } catch (e) {
+      setStatus(e.message, { err: true });
+    }
+  }
+
+  /* ==================== Keep or Return Verdict (Try-On Arrival Review) ==================== */
+  async function runKeepVerdict() {
+    if (!keepImgList.length) {
+      setStatus('请先上传 1-4 张试穿实拍图', { err: true, autoHide: 3000 });
+      return;
+    }
+    try {
+      setStatus('正在整理衣橱真图并审看你的试穿效果...', { loading: true });
+      const cleanGarments = garments.filter(g => !g.inLaundry).slice(0, 30);
+      const sheet = cleanGarments.length ? await buildContactSheet(cleanGarments) : null;
+
+      const images = [];
+      let guide = '';
+      let idx = 1;
+      for (const kImg of keepImgList) {
+        images.push(kImg);
+        guide += `第 ${idx++} 张图是用户【刚网购收到、亲自穿上身的试穿实拍图】。\n`;
+      }
+      if (sheet) {
+        images.push(sheet);
+        guide += `第 ${idx++} 张图是用户现有衣橱的真实照片拼板（用于评估留下来好不好搭配、会不会闲置）。\n`;
+      }
+
+      const listText = cleanGarments.map(g => `#${g.num} [${g.category}] ${g.name}｜${g.fit}｜${g.color}`).join('\n');
+      const note = $('keep-note').value.trim();
+
+      const prompt = `你是帮用户把关网购留退的坦诚私人穿搭顾问，只讲大实话，绝不为了安慰人而盲目夸好看！
+【用户身材档案与铁律】
+${buildProfileSummary()}
+
+【图片说明】
+${guide}
+
+【用户现有衣橱参考】
+${listText || '（暂无）'}
+
+【用户试穿感受】${note || '无额外补充'}
+
+请你亲眼仔细盯着这几张试穿实拍图，逐项审视：
+1. 真实上身版型（肩线合不合身、领口显不显脸小、衣长卡在胯部哪个位置、臀腿有没有鼓包或紧绷、腰部有没有堆积空荡）；
+2. 颜色与面料质感（衬不衬肤色、显得廉价还是有质感、容不容易显胖）；
+3. 实穿与搭配价值（跟现有衣橱好不好搭、是不是重复买了雷同款）。
+
+返回严格 JSON：
+{
+  "light": "green|amber|red 之一（green=放心留下，amber=可留但建议换码/改腰/注意搭法，red=果断退货别犹豫）",
+  "headline": "一句话干脆判决（例如：果断退货！衣长刚好卡在胯最宽处显矮）",
+  "analysis": "一段认真详尽、诚恳客观的深度分析（160-300字，用大白话把优点和硬伤讲透，帮用户彻底拿定主意）",
+  "fitPoints": "版型与显瘦度（肩颈/腰线/胯腿真实上身表现）",
+  "colorTexture": "颜色衬肤度与面料质感评价",
+  "wardrobeMatch": "与现有衣橱的搭配实穿度",
+  "outfits": [
+    {
+      "title": "如果留下可这样搭",
+      "itemNums": ["NEW", 2],
+      "reason": "简短说明为什么这样搭好看",
+      "tip": "一句话穿法细节"
+    }
+  ]
+}`;
+
+      const res = await callGemini({
+        prompt,
+        images,
+        jsonMode: true,
+        onProgress: (m) => setStatus(m, { loading: true })
+      });
+      setStatus('');
+
+      const lightMap = {
+        green: { cls: 'verdict-green', txt: '绿灯 · 放心留下' },
+        amber: { cls: 'verdict-amber', txt: '黄灯 · 可留或换码斟酌' },
+        red: { cls: 'verdict-red', txt: '红灯 · 建议果断退货' }
+      };
+      const lv = lightMap[res.light] || lightMap.amber;
+
+      lastGeneratedOutfits = res.outfits || [];
+      lastShopImgForSave = keepImgList[0];
+
+      $('style-results').innerHTML = `
+        <div class="card">
+          <span class="verdict-pill ${lv.cls}">${lv.txt}</span>
+          <div class="card-title" style="font-size:16px;margin-bottom:8px;">${escHtml(res.headline || '')}</div>
+          <div class="outfit-reason" style="white-space:pre-line;">${escHtml(res.analysis || '')}</div>
+          <div class="size-rows">
+            <div class="size-row"><span class="size-row-label">版型显瘦</span><span class="size-row-val">${escHtml(res.fitPoints || '-')}</span></div>
+            <div class="size-row"><span class="size-row-label">颜色质感</span><span class="size-row-val">${escHtml(res.colorTexture || '-')}</span></div>
+            <div class="size-row"><span class="size-row-label">衣橱实穿</span><span class="size-row-val">${escHtml(res.wardrobeMatch || '-')}</span></div>
+          </div>
+          <div class="mt-12">
+            <button class="btn btn-soft btn-block" id="btn-keep-add-wardrobe">决定留下！一键收入我的衣橱</button>
+          </div>
+        </div>
+        <div id="outfit-cards-inner"></div>
+      `;
+      if (lastGeneratedOutfits.length) {
+        renderOutfitCards(lastGeneratedOutfits, $('outfit-cards-inner'), { shopImg: keepImgList[0] });
+      }
+      lastAnalysisContext = `【上轮收货留退判决】${res.headline || ''}\n${res.analysis || ''}`;
+      $('followup-box').classList.remove('hidden');
+      $('followup-thread').innerHTML = '';
+      fuImgList = [];
+      renderFuPreviews();
+      $('fu-note').value = '';
+      $('reroll-wrap').classList.add('hidden');
+    } catch (e) {
+      setStatus(e.message, { err: true });
+    }
+  }
+
+  /* ==================== Follow-up (Append Extra Images / Buyer Reviews) ==================== */
+  async function runFollowup() {
+    const note = $('fu-note').value.trim();
+    if (!fuImgList.length && !note) {
+      setStatus('请至少补传 1 张新图，或者输入你想追问的话', { err: true, autoHide: 3000 });
+      return;
+    }
+    try {
+      const images = [];
+      let guide = '';
+      let idx = 1;
+      if (bodyPhotos.length > 0) {
+        images.push(bodyPhotos[0]);
+        guide += `第 ${idx++} 张图是用户本人身形参考照。\n`;
+      }
+      for (const fImg of fuImgList) {
+        images.push(fImg);
+        guide += `第 ${idx++} 张图是用户新补发的参考图（可能是买家秀评价、尺码细节、面料近拍或新角度试穿照）。\n`;
+      }
+      const prompt = `你是用户的私人穿搭顾问，正在延续刚才对同一件衣服的评估。
+【用户身材档案与铁律】
+${buildProfileSummary()}
+
+【刚才已经给出的初步结论】
+${lastAnalysisContext}
+
+【本次用户新补发的图片】
+${guide || '（本次为纯文字追问）'}
+
+【用户本次追问】${note || '请结合我刚补发的这几张新图（尤其是买家秀身高体重反馈或细节图），重新核对并补充你的判断。'}
+
+请用真诚、细致的大白话回答（120-260字）：直接说明新图有没有改变之前的「买不买 / 留不留 / 选哪码」结论，并讲清理由。返回严格 JSON：
+{
+  "updatedHeadline": "一句话最新结论（例如：看了买家秀后改判：建议直接拍 M 码更合身）",
+  "reply": "认真详尽的补充分析"
+}`;
+      const res = await callGemini({
+        prompt,
+        images,
+        jsonMode: true,
+        onProgress: (m) => setStatus(m, { loading: true })
+      });
+      setStatus('');
+      lastAnalysisContext += `\n【补充追问后最新结论】${res.updatedHeadline || ''}\n${res.reply || ''}`;
+
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-title" style="font-size:14.5px;margin-bottom:6px;">补图追问结论 · ${escHtml(res.updatedHeadline || '')}</div>
+        <div class="outfit-reason" style="white-space:pre-line;">${escHtml(res.reply || '')}</div>
+      `;
+      $('followup-thread').appendChild(card);
+
+      fuImgList = [];
+      renderFuPreviews();
+      $('fu-note').value = '';
+    } catch (e) {
+      setStatus(e.message, { err: true });
+    }
+  }
+
+  /* ==================== Profile & Backup ==================== */
+  function openProfileModal() {
+    $('pf-height').value = profile.height || '';
+    $('pf-weight').value = profile.weight || '';
+    $('pf-waist').value = profile.waist || '';
+    $('pf-hip').value = profile.hip || '';
+    $('pf-thigh').value = profile.thigh || '';
+    $('pf-winter').value = profile.winter || '';
+    $('pf-rules').value = profile.rules || '';
+    $('pf-avoid').value = profile.avoid || '';
+    $('pf-apikey').value = getApiKey();
+    $('pf-pin').value = localStorage.getItem('suyi_pin') || '';
+    renderBodyPhotos();
+    $('modal-profile').classList.add('show');
+  }
+
+  function renderBodyPhotos() {
+    $('body-photo-strip').innerHTML = bodyPhotos.map((src, i) => `
+      <div class="preview-item">
+        <img src="${src}" alt="">
+        <button class="preview-del" data-del-bp="${i}">×</button>
+      </div>
+    `).join('');
+  }
+
+  function refreshApiDot() { $('api-dot').classList.toggle('ready', !!getApiKey()); }
+
+  function renderSavedOutfits() {
+    const list = $('saved-list');
+    const empty = $('saved-empty');
+    if (!savedOutfits.length) { list.innerHTML = ''; empty.classList.remove('hidden'); return; }
+    empty.classList.add('hidden');
+    renderOutfitCards(savedOutfits, list, { isSavedList: true });
+  }
+
+  function initPinLock() {
+    const pin = localStorage.getItem('suyi_pin') || '';
+    if (!pin || pin.length !== 4 || localStorage.getItem('suyi_pin_unlocked') === pin) return;
+    $('pin-overlay').classList.add('show');
+    let entered = '';
+    const dots = $('pin-dots').children;
+    const renderDots = () => { for (let i = 0; i < 4; i++) dots[i].classList.toggle('filled', i < entered.length); };
+    $('pin-pad').addEventListener('click', (e) => {
+      const k = e.target.dataset?.k;
+      if (!k) return;
+      $('pin-err').textContent = '';
+      if (k === 'clr') { entered = ''; renderDots(); return; }
+      if (k === 'del') { entered = entered.slice(0, -1); renderDots(); return; }
+      if (entered.length < 4) {
+        entered += k; renderDots();
+        if (entered.length === 4) {
+          if (entered === pin) { localStorage.setItem('suyi_pin_unlocked', pin); $('pin-overlay').classList.remove('show'); }
+          else { $('pin-err').textContent = '密码不对，请重试'; entered = ''; setTimeout(renderDots, 250); }
+        }
+      }
+    });
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  function renderShopPreviews() {
+    $('shop-preview').innerHTML = shopImgList.map((src, i) => `
+      <div class="preview-item"><img src="${src}"><button class="preview-del" data-del-shop="${i}">×</button></div>
+    `).join('');
+  }
+
+  function renderKeepPreviews() {
+    $('keep-preview').innerHTML = keepImgList.map((src, i) => `
+      <div class="preview-item"><img src="${src}"><button class="preview-del" data-del-keep="${i}">×</button></div>
+    `).join('');
+  }
+
+  function renderFuPreviews() {
+    $('fu-preview').innerHTML = fuImgList.map((src, i) => `
+      <div class="preview-item"><img src="${src}"><button class="preview-del" data-del-fu="${i}">×</button></div>
+    `).join('');
+  }
+
+  /* ==================== Event Bindings ==================== */
+  function bindEvents() {
+    $('main-nav').addEventListener('click', (e) => {
+      const btn = e.target.closest('.nav-btn');
+      if (!btn) return;
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
+      $('fab-add').classList.toggle('hidden', tab !== 'wardrobe');
+    });
+
+    $('cat-chips').addEventListener('click', (e) => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      activeCat = c.dataset.cat;
+      $('cat-chips').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === c));
+      renderWardrobe();
+    });
+
+    $('fab-add').addEventListener('click', () => $('batch-add-files').click());
+    $('btn-empty-add').addEventListener('click', () => $('batch-add-files').click());
+    $('batch-add-files').addEventListener('change', (e) => { handleBatchAdd(e.target.files); e.target.value = ''; });
+
+    $('wardrobe-grid').addEventListener('click', (e) => {
+      const card = e.target.closest('.garment-card');
+      if (card) openGarmentModal(card.dataset.id);
+    });
+
+    // City weather switching & management
+    $('city-chips').addEventListener('click', async (e) => {
+      const c = e.target.closest('[data-city]');
+      if (!c) return;
+      activeCity = c.dataset.city;
+      await kvSet('activeCity', activeCity);
+      renderCityChips();
+      fetchCityWeather(activeCity);
+    });
+
+    $('btn-add-city').addEventListener('click', () => {
+      renderCityManageList();
+      $('new-city-input').value = '';
+      $('modal-city').classList.add('show');
+    });
+
+    $('btn-confirm-add-city').addEventListener('click', async () => {
+      const name = $('new-city-input').value.trim();
+      if (!name) return;
+      if (!cities.includes(name)) cities.push(name);
+      activeCity = name;
+      await kvSet('cities', cities);
+      await kvSet('activeCity', activeCity);
+      renderCityChips();
+      renderCityManageList();
+      $('new-city-input').value = '';
+      $('modal-city').classList.remove('show');
+      fetchCityWeather(activeCity);
+    });
+
+    $('city-manage-list').addEventListener('click', async (e) => {
+      const del = e.target.dataset?.delCity;
+      if (!del || cities.length <= 1) return;
+      cities = cities.filter(c => c !== del);
+      if (activeCity === del) activeCity = cities[0];
+      await kvSet('cities', cities);
+      await kvSet('activeCity', activeCity);
+      renderCityChips();
+      renderCityManageList();
+      fetchCityWeather(activeCity);
+    });
+
+    // Garment modal
+    $('slot-main').addEventListener('click', () => $('gm-main-file').click());
+    $('slot-tryon').addEventListener('click', () => $('gm-tryon-file').click());
+    $('gm-main-file').addEventListener('change', async (e) => {
+      if (!e.target.files[0]) return;
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (!g) return;
+      g.mainImg = await compressImage(e.target.files[0], 760, 0.82);
+      $('gm-main-img').src = g.mainImg;
+      e.target.value = '';
+    });
+    $('gm-tryon-file').addEventListener('change', async (e) => {
+      if (!e.target.files[0]) return;
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (!g) return;
+      g.tryonImg = await compressImage(e.target.files[0], 760, 0.82);
+      $('gm-tryon-img').src = g.tryonImg;
+      $('gm-tryon-img').classList.remove('hidden');
+      $('gm-tryon-empty').classList.add('hidden');
+      $('gm-tryon-cap').classList.remove('hidden');
+      e.target.value = '';
+    });
+
+    $('btn-toggle-laundry').addEventListener('click', async () => {
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (!g) return;
+      g.inLaundry = !g.inLaundry;
+      await dbPut('garments', g);
+      updateLaundryModalUI(g.inLaundry);
+      renderWardrobe();
+    });
+
+    $('btn-gm-reanalyze').addEventListener('click', async () => {
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (!g) return;
+      try {
+        setStatus('正在结合主图与上身照重新识别...', { loading: true });
+        const ai = await analyzeGarmentImages(g.mainImg, g.tryonImg);
+        if (ai.name) $('gm-name').value = ai.name;
+        if (ai.category) $('gm-cat').value = ai.category;
+        if (ai.fit) $('gm-fit').value = ai.fit;
+        if (ai.color) $('gm-color').value = ai.color;
+        if (ai.season) $('gm-season').value = ai.season;
+        if (ai.notes) $('gm-notes').value = ai.notes;
+        setStatus('识别已更新，记得点「保存修改」', { autoHide: 2600 });
+      } catch (e) { setStatus(e.message, { err: true }); }
+    });
+
+    $('btn-gm-save').addEventListener('click', async () => {
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (!g) return;
+      g.name = $('gm-name').value.trim() || '未命名单品';
+      g.category = $('gm-cat').value;
+      g.fit = $('gm-fit').value;
+      g.color = $('gm-color').value.trim();
+      g.season = $('gm-season').value;
+      g.notes = $('gm-notes').value.trim();
+      await dbPut('garments', g);
+      renderWardrobe();
+      $('modal-garment').classList.remove('show');
+      setStatus('已保存', { autoHide: 1800 });
+    });
+
+    $('btn-gm-delete').addEventListener('click', async () => {
+      if (!editingGarmentId) return;
+      await dbDelete('garments', editingGarmentId);
+      garments = garments.filter(x => x.id !== editingGarmentId);
+      renderWardrobe();
+      $('modal-garment').classList.remove('show');
+      setStatus('已从衣橱移除', { autoHide: 2000 });
+    });
+
+    // Style sub-tabs
+    $('style-seg').addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      const m = btn.dataset.mode;
+      activeStyleMode = m;
+      $('style-seg').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      ['daily', 'hero', 'shop', 'keep', 'saved'].forEach(k => $('style-' + k).classList.toggle('hidden', k !== m));
+      $('weather-box').classList.toggle('hidden', m === 'shop' || m === 'keep' || m === 'saved');
+      $('style-results').classList.toggle('hidden', m === 'saved');
+      $('followup-box').classList.add('hidden');
+      $('followup-thread').innerHTML = '';
+      $('reroll-wrap').classList.add('hidden');
+      if (m === 'saved') renderSavedOutfits();
+    });
+
+    $('btn-run-daily').addEventListener('click', () => runStyling('daily'));
+    $('btn-run-hero').addEventListener('click', () => runStyling('hero'));
+    $('btn-run-shop').addEventListener('click', () => runStyling('shop'));
+    $('btn-run-keep').addEventListener('click', runKeepVerdict);
+    $('btn-reroll').addEventListener('click', () => runStyling(activeStyleMode, { isReroll: true }));
+
+    // Hero picker (only clean garments)
+    $('btn-pick-hero').addEventListener('click', () => {
+      const clean = garments.filter(g => !g.inLaundry);
+      if (!clean.length) { setStatus('没有干净可选的衣服哦', { err: true, autoHide: 2500 }); return; }
+      $('pick-grid').innerHTML = clean.map(g => `
+        <div class="garment-card ${g.id === selectedHeroId ? 'selected' : ''}" data-pick="${g.id}">
+          <div class="garment-thumb"><img src="${g.mainImg}" alt=""><span class="badge-num">#${g.num}</span></div>
+          <div class="garment-meta"><div class="garment-name">${escHtml(g.name)}</div></div>
+        </div>
+      `).join('');
+      $('modal-pick').classList.add('show');
+    });
+
+    $('pick-grid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-pick]');
+      if (!card) return;
+      selectedHeroId = card.dataset.pick;
+      const g = garments.find(x => x.id === selectedHeroId);
+      if (g) {
+        $('hero-selected-box').classList.remove('hidden');
+        $('hero-selected-box').innerHTML = `
+          <div class="row" style="background:var(--bg);padding:8px;border-radius:10px;">
+            <img src="${g.mainImg}" style="width:46px;height:58px;object-fit:cover;border-radius:6px;">
+            <div><div style="font-size:13.5px;">#${g.num} ${escHtml(g.name)}</div><div class="helper">${escHtml([g.category, g.fit, g.color].filter(Boolean).join(' · '))}</div></div>
+          </div>
+        `;
+      }
+      $('modal-pick').classList.remove('show');
+    });
+
+    // Shop image upload (up to 5: angles + details + size chart)
+    $('shop-upload-box').addEventListener('click', () => $('shop-file').click());
+    $('shop-file').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files) {
+        if (shopImgList.length >= 5) break;
+        shopImgList.push(await compressImage(f, 1000, 0.85));
+      }
+      renderShopPreviews();
+      e.target.value = '';
+    });
+    $('shop-preview').addEventListener('click', (e) => {
+      const i = e.target.dataset?.delShop;
+      if (i !== undefined) { shopImgList.splice(Number(i), 1); renderShopPreviews(); }
+    });
+
+    // Keep or Return try-on upload (up to 4)
+    $('keep-upload-box').addEventListener('click', () => $('keep-file').click());
+    $('keep-file').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files) {
+        if (keepImgList.length >= 4) break;
+        keepImgList.push(await compressImage(f, 900, 0.84));
+      }
+      renderKeepPreviews();
+      e.target.value = '';
+    });
+    $('keep-preview').addEventListener('click', (e) => {
+      const i = e.target.dataset?.delKeep;
+      if (i !== undefined) { keepImgList.splice(Number(i), 1); renderKeepPreviews(); }
+    });
+
+    // Save / delete outfits & one-tap add kept garment to wardrobe
+    $('style-results').addEventListener('click', async (e) => {
+      if (e.target.id === 'btn-keep-add-wardrobe') {
+        const btn = e.target;
+        if (!keepImgList.length) return;
+        btn.disabled = true;
+        btn.textContent = '正在自动建档收入衣橱...';
+        try {
+          let meta = { name: `新留单品 ${nextGarmentNum()}`, category: '上装', fit: '合身', color: '', season: '春秋', notes: '' };
+          if (getApiKey()) {
+            try { meta = { ...meta, ...(await analyzeGarmentImages(keepImgList[0], keepImgList[1] || keepImgList[0])) }; } catch {}
+          }
+          const item = {
+            id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            num: nextGarmentNum(),
+            mainImg: keepImgList[0],
+            tryonImg: keepImgList[0],
+            inLaundry: false,
+            ...meta,
+            createdAt: Date.now()
+          };
+          await dbPut('garments', item);
+          garments.unshift(item);
+          renderWardrobe();
+          btn.textContent = '已收入我的衣橱';
+          setStatus(`已将「${item.name}」收入衣橱！`, { autoHide: 2800 });
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = '决定留下！一键收入我的衣橱';
+          setStatus(err.message, { err: true });
+        }
+        return;
+      }
+      const btn = e.target.closest('[data-save-outfit]');
+      if (!btn) return;
+      const o = lastGeneratedOutfits[Number(btn.dataset.saveOutfit)];
+      if (!o) return;
+      const rec = { ...o, id: 'o_' + Date.now(), savedAt: Date.now() };
+      await dbPut('outfits', rec);
+      savedOutfits.unshift(rec);
+      btn.textContent = '已收藏';
+      btn.disabled = true;
+    });
+
+    $('saved-list').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-del-saved]');
+      if (!btn) return;
+      const id = btn.dataset.delSaved;
+      await dbDelete('outfits', id);
+      savedOutfits = savedOutfits.filter(x => x.id !== id);
+      renderSavedOutfits();
+    });
+
+    // Shop season & layer 2-level chips (winter auto-hides layer row)
+    $('shop-season-chips').addEventListener('click', (e) => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      activeShopSeason = c.dataset.val;
+      $('shop-season-chips').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === c));
+      $('shop-layer-row').classList.toggle('hidden', activeShopSeason === '冬季');
+    });
+    $('shop-layer-chips').addEventListener('click', (e) => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      activeShopLayer = c.dataset.val;
+      $('shop-layer-chips').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === c));
+    });
+
+    // Follow-up extra images (up to 3 per round)
+    $('fu-upload-box').addEventListener('click', () => $('fu-file').click());
+    $('fu-file').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files) {
+        if (fuImgList.length >= 3) break;
+        fuImgList.push(await compressImage(f, 1000, 0.85));
+      }
+      renderFuPreviews();
+      e.target.value = '';
+    });
+    $('fu-preview').addEventListener('click', (e) => {
+      const i = e.target.dataset?.delFu;
+      if (i !== undefined) { fuImgList.splice(Number(i), 1); renderFuPreviews(); }
+    });
+    $('btn-run-fu').addEventListener('click', runFollowup);
+
+    // Profile modal
+    $('btn-open-profile').addEventListener('click', openProfileModal);
+    $('btn-add-body-photo').addEventListener('click', () => $('body-photo-file').click());
+    $('body-photo-file').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files) {
+        if (bodyPhotos.length >= 2) break;
+        bodyPhotos.push(await compressImage(f, 800, 0.82));
+      }
+      renderBodyPhotos();
+      e.target.value = '';
+    });
+    $('body-photo-strip').addEventListener('click', (e) => {
+      const i = e.target.dataset?.delBp;
+      if (i !== undefined) { bodyPhotos.splice(Number(i), 1); renderBodyPhotos(); }
+    });
+
+    $('btn-save-profile').addEventListener('click', async () => {
+      profile = {
+        height: $('pf-height').value.trim(),
+        weight: $('pf-weight').value.trim(),
+        waist: $('pf-waist').value.trim(),
+        hip: $('pf-hip').value.trim(),
+        thigh: $('pf-thigh').value.trim(),
+        winter: $('pf-winter').value.trim(),
+        rules: $('pf-rules').value.trim(),
+        avoid: $('pf-avoid').value.trim()
+      };
+      await kvSet('profile', profile);
+      await kvSet('bodyPhotos', bodyPhotos);
+
+      localStorage.setItem('suyi_gemini_key', $('pf-apikey').value.trim());
+      cachedModelName = null;
+
+      const pin = $('pf-pin').value.trim().replace(/\D/g, '');
+      if (pin.length === 4) {
+        localStorage.setItem('suyi_pin', pin);
+        localStorage.setItem('suyi_pin_unlocked', pin);
+      } else {
+        localStorage.removeItem('suyi_pin');
+        localStorage.removeItem('suyi_pin_unlocked');
+      }
+
+      refreshApiDot();
+      $('modal-profile').classList.remove('show');
+      setStatus('档案与设置已保存到本机', { autoHide: 2200 });
+    });
+
+    // Export / Import Backup
+    $('btn-export-backup').addEventListener('click', () => {
+      const payload = { version: 1, exportedAt: new Date().toISOString(), profile, bodyPhotos, cities, activeCity, garments, savedOutfits };
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `素衣衣橱备份_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setStatus('已导出完整衣橱备份文件', { autoHide: 2500 });
+    });
+    $('btn-import-backup').addEventListener('click', () => $('import-backup-file').click());
+    $('import-backup-file').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        if (data.profile) { profile = data.profile; await kvSet('profile', profile); }
+        if (Array.isArray(data.bodyPhotos)) { bodyPhotos = data.bodyPhotos; await kvSet('bodyPhotos', bodyPhotos); }
+        if (Array.isArray(data.cities)) { cities = data.cities; await kvSet('cities', cities); }
+        if (data.activeCity) { activeCity = data.activeCity; await kvSet('activeCity', activeCity); }
+        if (Array.isArray(data.garments)) {
+          for (const g of data.garments) await dbPut('garments', g);
+          garments = (await dbGetAll('garments')).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        }
+        if (Array.isArray(data.savedOutfits)) {
+          for (const o of data.savedOutfits) await dbPut('outfits', o);
+          savedOutfits = (await dbGetAll('outfits')).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+        }
+        renderWardrobe(); renderBodyPhotos(); renderCityChips();
+        setStatus(`已恢复 ${garments.length} 件衣服与档案`, { autoHide: 3000 });
+      } catch { setStatus('备份文件格式不对，恢复失败', { err: true }); }
+      e.target.value = '';
+    });
+
+    document.querySelectorAll('.modal-close').forEach(b => {
+      b.addEventListener('click', () => $(b.dataset.close).classList.remove('show'));
+    });
+    document.querySelectorAll('.modal-mask').forEach(m => {
+      m.addEventListener('click', (e) => { if (e.target === m) m.classList.remove('show'); });
+    });
+  }
+
+  /* ==================== Init ==================== */
+  async function init() {
+    initPinLock();
+    await openDB();
+    garments = (await dbGetAll('garments')).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    savedOutfits = (await dbGetAll('outfits')).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    profile = { ...DEFAULT_PROFILE, ...(await kvGet('profile', {})) };
+    bodyPhotos = await kvGet('bodyPhotos', []);
+    cities = await kvGet('cities', ['广州', '中山']);
+    activeCity = await kvGet('activeCity', cities[0] || '广州');
+
+    refreshApiDot();
+    renderCityChips();
+    renderWardrobe();
+    bindEvents();
+    fetchCityWeather(activeCity);
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
