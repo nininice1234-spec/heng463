@@ -807,7 +807,54 @@
 
 <!-- Floating Add Button -->
 <button class="fab" id="fab-add">+ 收入衣服</button>
-<input type="file" id="batch-add-files" accept="image/*" multiple class="hidden">
+
+<!-- MODAL: Add New Garment (1 Garment = 1 Group: Flat + Try-on) -->
+<div class="modal-mask" id="modal-add-garment">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span class="modal-title">收入一件新衣服</span>
+      <button class="modal-close" data-close="modal-add-garment">×</button>
+    </div>
+
+    <div class="field">
+      <label>第一步：先选这件衣服的分类</label>
+      <div class="chips" id="add-cat-chips">
+        <button class="chip active" data-cat="上装">上装</button>
+        <button class="chip" data-cat="下装">下装</button>
+        <button class="chip" data-cat="连衣裙">连衣裙</button>
+        <button class="chip" data-cat="外套">外套</button>
+        <button class="chip" data-cat="鞋包">鞋包</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>第二步：传入这件衣服的照片（两格可任选一格，也可以都传，同一件衣服成一组）</label>
+      <div class="dual-photos" style="margin-top:6px;">
+        <div class="photo-slot" id="add-slot-flat">
+          <img id="add-flat-img" class="hidden" alt="">
+          <button class="preview-del hidden" id="add-flat-del" type="button">×</button>
+          <span class="helper" id="add-flat-empty" style="padding:10px;text-align:center">点击传【实物 / 网图】<br>（平铺、挂拍或订单图）</span>
+          <span class="photo-slot-cap hidden" id="add-flat-cap">实物 / 网图</span>
+        </div>
+        <div class="photo-slot" id="add-slot-tryon">
+          <img id="add-tryon-img" class="hidden" alt="">
+          <button class="preview-del hidden" id="add-tryon-del" type="button">×</button>
+          <span class="helper" id="add-tryon-empty" style="padding:10px;text-align:center">点击传【上身实拍】<br>（对镜穿在身上的图）</span>
+          <span class="photo-slot-cap hidden" id="add-tryon-cap">上身实拍</span>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="add-flat-file" accept="image/*" class="hidden">
+    <input type="file" id="add-tryon-file" accept="image/*" class="hidden">
+
+    <div class="row-between mb-12">
+      <button class="btn btn-sm" id="btn-add-reuse-tryon">从已有上身照里复用</button>
+      <span class="helper">另一张以后随时可补</span>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="btn-confirm-add">确认收入这件衣服</button>
+  </div>
+</div>
 
 <!-- MODAL: Garment Detail / Edit / Try-on / Laundry -->
 <div class="modal-mask" id="modal-garment">
@@ -819,13 +866,16 @@
 
     <div class="dual-photos">
       <div class="photo-slot" id="slot-main">
-        <img id="gm-main-img" alt="">
-        <span class="photo-slot-cap">主图 · 点击更换</span>
+        <img id="gm-main-img" class="hidden" alt="">
+        <button class="preview-del hidden" id="gm-main-del" type="button">×</button>
+        <span class="helper" id="gm-main-empty" style="padding:10px;text-align:center">点击补传【实物 / 网图】<br>（平铺或网购商品图）</span>
+        <span class="photo-slot-cap hidden" id="gm-main-cap">实物图 · 点图更换</span>
       </div>
       <div class="photo-slot" id="slot-tryon">
         <img id="gm-tryon-img" class="hidden" alt="">
-        <span class="helper" id="gm-tryon-empty" style="padding:10px;text-align:center">点击补传上身实拍<br>（选填，让 AI 看真实版型）</span>
-        <span class="photo-slot-cap hidden" id="gm-tryon-cap">上身照 · 点击更换</span>
+        <button class="preview-del hidden" id="gm-tryon-del" type="button">×</button>
+        <span class="helper" id="gm-tryon-empty" style="padding:10px;text-align:center">点击补传【上身实拍】<br>（让 AI 看真实版型）</span>
+        <span class="photo-slot-cap hidden" id="gm-tryon-cap">上身照 · 点图更换</span>
       </div>
     </div>
     <input type="file" id="gm-main-file" accept="image/*" class="hidden">
@@ -1257,7 +1307,8 @@
       ctx.fillRect(x, y, cellW, cellH);
 
       try {
-        const img = await loadImg(g.mainImg);
+        const coverSrc = getDisplayImg(g);
+        const img = await loadImg(coverSrc);
         const imgH = cellH - 36;
         const scale = Math.max(cellW / img.width, imgH / img.height);
         const dw = img.width * scale, dh = img.height * scale;
@@ -1268,7 +1319,7 @@
         ctx.drawImage(img, x + (cellW - dw) / 2, y + (imgH - dh) / 2, dw, dh);
         ctx.restore();
 
-        if (g.tryonImg) {
+        if (g.mainImg && g.tryonImg && g.tryonImg !== g.mainImg) {
           const tImg = await loadImg(g.tryonImg);
           const iw = 74, ih = 94;
           const ix = x + cellW - iw - 6, iy = y + imgH - ih - 6;
@@ -1408,9 +1459,21 @@
     return lines.join('\n') || '圆脸梨形身材，严守上窄下宽。';
   }
 
-  /* ==================== Wardrobe Rendering & Batch Add ==================== */
+  /* ==================== Wardrobe Rendering & Grouped Add ==================== */
+  function getDisplayImg(g) {
+    return g.mainImg || g.tryonImg || '';
+  }
+
   function nextGarmentNum() {
     return garments.reduce((m, g) => Math.max(m, g.num || 0), 0) + 1;
+  }
+
+  function photoBadgeInfo(g) {
+    const hasFlat = !!g.mainImg;
+    const hasTryon = !!g.tryonImg;
+    if (hasFlat && hasTryon) return { cls: 'dual', txt: '双图' };
+    if (hasTryon && !hasFlat) return { cls: 'single', txt: '缺实物' };
+    return { cls: 'single', txt: '缺上身' };
   }
 
   function renderWardrobe() {
@@ -1436,37 +1499,43 @@
         ? '脏衣篓空空如也，所有衣服都是干净的。'
         : (activeCat === '缺上身'
           ? '太棒了，所有衣服都已经补齐了上身实拍图！'
-          : '衣橱还是空的。直接截网购订单商品图，或拍一张衣服照片传进来，AI 会自动帮你建档。');
+          : '这里还没有衣服。点下面按钮选好分类，传入实物图或上身照即可成组建档。');
       $('btn-empty-add').classList.toggle('hidden', activeCat === '脏衣篓' || activeCat === '缺上身');
       return;
     }
     empty.classList.add('hidden');
-    grid.innerHTML = filtered.map(g => `
+    grid.innerHTML = filtered.map(g => {
+      const pb = photoBadgeInfo(g);
+      return `
       <div class="garment-card ${g.inLaundry ? 'laundry' : ''}" data-id="${g.id}">
         <div class="garment-thumb">
-          <img src="${g.mainImg}" alt="">
+          <img src="${getDisplayImg(g)}" alt="">
           <span class="badge-num">#${g.num}</span>
           ${g.inLaundry ? '<span class="badge-laundry">待洗</span>' : ''}
-          <span class="badge-photo-state ${g.tryonImg ? 'dual' : 'single'}">${g.tryonImg ? (g.tryonImg === g.mainImg ? '有上身' : '双图') : '缺上身'}</span>
+          <span class="badge-photo-state ${pb.cls}">${pb.txt}</span>
         </div>
         <div class="garment-meta">
           <div class="garment-name">${escHtml(g.name || '未命名单品')}</div>
           <div class="garment-tags">${escHtml([g.fit, g.color, g.season].filter(Boolean).join(' · '))}</div>
         </div>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
   }
 
-  async function analyzeGarmentImages(mainImg, tryonImg, hintCat = '') {
-    const imgs = [mainImg];
+  async function analyzeGarmentImages(flatImg, tryonImg, hintCat = '') {
+    const imgs = [];
     let extraNote = '';
-    if (tryonImg && tryonImg !== mainImg) {
+    if (flatImg) {
+      imgs.push(flatImg);
+      extraNote += `第 ${imgs.length} 张是这件衣服的【实物/网购商品图】。`;
+    }
+    if (tryonImg && tryonImg !== flatImg) {
       imgs.push(tryonImg);
-      extraNote += '第二张是这件衣服穿在用户身上的实拍图，请重点观察真实上身垂感、衣长位置、领口修饰度与松紧度。';
+      extraNote += `第 ${imgs.length} 张是这件衣服穿在用户身上的【上身实拍图】，请重点观察真实上身垂感、衣长位置、领口修饰度与松紧度。`;
     }
     const validCats = ['上装', '下装', '连衣裙', '外套', '鞋包'];
     if (validCats.includes(hintCat)) {
-      extraNote += `【特别注意】用户是在「${hintCat}」分类里上传的。如果照片里穿着整套衣服，请只识别并描述其中的「${hintCat}」，并且 category 必须填 "${hintCat}"！`;
+      extraNote += `【特别注意】用户明确指定了这是「${hintCat}」。如果照片里穿着整套衣服，请只识别并描述其中的「${hintCat}」，并且 category 必须填 "${hintCat}"！`;
     }
     const prompt = `你是专业的个人穿搭顾问。请看这件衣服的图片。${extraNote}
 返回严格 JSON（不要多余文字）：
@@ -1476,71 +1545,99 @@
   "fit": "修身|合身|微宽松|宽松 之一",
   "color": "准确主色系，如 复古蓝、暖米白、深炭灰",
   "season": "夏|春秋|冬|秋冬|四季 之一",
-  "isTryOn": true或false（如果图片里是真人穿着这件衣服的对镜自拍/上身实拍，填 true；如果是平铺图、挂拍图或网店纯商品图，填 false）,
-  "notes": "用1-2句大白话写清领口/腰线/面料垂感/衣长等关键细节，若是上身照请写明真实上身效果"
+  "notes": "用1-2句大白话写清领口/腰线/面料垂感/衣长等关键细节，若有上身照请写明真实上身效果"
 }`;
     return await callGemini({ prompt, images: imgs, jsonMode: true });
   }
 
-  async function handleBatchAdd(files) {
-    if (!files || !files.length) return;
-    const arr = Array.from(files);
-    const hasKey = !!getApiKey();
-    const validCats = ['上装', '下装', '连衣裙', '外套', '鞋包'];
-    const targetCat = validCats.includes(activeCat) ? activeCat : '';
-    let lastAiErr = '';
+  /* ---- Add New Garment Modal State ---- */
+  let addDraft = { category: '上装', flatImg: null, tryonImg: null };
+  let reuseTargetMode = 'edit'; // 'add' | 'edit'
 
-    for (let i = 0; i < arr.length; i++) {
-      setStatus(`正在收入第 ${i + 1} / ${arr.length} 件${targetCat || '衣服'}${hasKey ? '并自动识别' : ''}...`, { loading: true });
+  function renderAddDraftUI() {
+    $('add-cat-chips').querySelectorAll('.chip').forEach(c => {
+      c.classList.toggle('active', c.dataset.cat === addDraft.category);
+    });
+    const setSlot = (imgEl, delEl, emptyEl, capEl, src) => {
+      if (src) {
+        imgEl.src = src; imgEl.classList.remove('hidden');
+        delEl.classList.remove('hidden'); capEl.classList.remove('hidden');
+        emptyEl.classList.add('hidden');
+      } else {
+        imgEl.src = ''; imgEl.classList.add('hidden');
+        delEl.classList.add('hidden'); capEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+      }
+    };
+    setSlot($('add-flat-img'), $('add-flat-del'), $('add-flat-empty'), $('add-flat-cap'), addDraft.flatImg);
+    setSlot($('add-tryon-img'), $('add-tryon-del'), $('add-tryon-empty'), $('add-tryon-cap'), addDraft.tryonImg);
+  }
+
+  function openAddGarmentModal() {
+    const validCats = ['上装', '下装', '连衣裙', '外套', '鞋包'];
+    addDraft = {
+      category: validCats.includes(activeCat) ? activeCat : '上装',
+      flatImg: null,
+      tryonImg: null
+    };
+    renderAddDraftUI();
+    $('modal-add-garment').classList.add('show');
+  }
+
+  async function confirmAddGarment() {
+    if (!addDraft.flatImg && !addDraft.tryonImg) {
+      setStatus('请至少上传一张实物图或上身照哦', { err: true, autoHide: 2800 });
+      return;
+    }
+    const targetCat = addDraft.category;
+    const flatImg = addDraft.flatImg;
+    const tryonImg = addDraft.tryonImg;
+    $('modal-add-garment').classList.remove('show');
+
+    const hasKey = !!getApiKey();
+    setStatus(`正在收入这件${targetCat}${hasKey ? '并自动识别标签' : ''}...`, { loading: true });
+
+    let meta = {
+      name: `新${targetCat} ${nextGarmentNum()}`,
+      category: targetCat,
+      fit: '合身',
+      color: '',
+      season: '春秋',
+      notes: ''
+    };
+    let aiErr = '';
+    if (hasKey) {
       try {
-        const mainImg = await compressImage(arr[i], 760, 0.82);
-        let meta = {
-          name: `新${targetCat || '单品'} ${nextGarmentNum()}`,
-          category: targetCat || '上装',
-          fit: '合身',
-          color: '',
-          season: '春秋',
-          notes: ''
+        const ai = await analyzeGarmentImages(flatImg, tryonImg, targetCat);
+        meta = {
+          name: ai.name || meta.name,
+          category: targetCat,
+          fit: ai.fit || meta.fit,
+          color: ai.color || meta.color,
+          season: ai.season || meta.season,
+          notes: ai.notes || meta.notes
         };
-        let detectedTryOn = false;
-        if (hasKey) {
-          try {
-            const ai = await analyzeGarmentImages(mainImg, null, targetCat);
-            if (ai.isTryOn === true) detectedTryOn = true;
-            meta = {
-              name: ai.name || meta.name,
-              category: targetCat || (validCats.includes(ai.category) ? ai.category : meta.category),
-              fit: ai.fit || meta.fit,
-              color: ai.color || meta.color,
-              season: ai.season || meta.season,
-              notes: ai.notes || meta.notes
-            };
-          } catch (e) {
-            lastAiErr = e.message || '识别接口出错';
-            meta.notes = `（自动识别失败：${lastAiErr}，可点「AI 重新识别」重试）`;
-          }
-        }
-        const item = {
-          id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          num: nextGarmentNum(),
-          mainImg,
-          tryonImg: detectedTryOn ? mainImg : null,
-          inLaundry: false,
-          ...meta,
-          createdAt: Date.now()
-        };
-        await dbPut('garments', item);
-        garments.unshift(item);
-        renderWardrobe();
       } catch (e) {
-        setStatus(`第 ${i + 1} 张处理失败：${e.message}`, { err: true, autoHide: 4500 });
+        aiErr = e.message || '识别接口出错';
+        meta.notes = `（自动识别失败：${aiErr}，可点开后点「AI 重新识别」重试）`;
       }
     }
-    if (lastAiErr) {
-      setStatus(`已收入衣橱，但 AI 识衣失败：${lastAiErr}`, { err: true, autoHide: 6000 });
-    } else {
-      setStatus(hasKey ? `已收入 ${arr.length} 件并完成建档` : `已收入 ${arr.length} 件（填入 API Key 后可自动识衣）`, { autoHide: 3000 });
-    }
+
+    const item = {
+      id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      num: nextGarmentNum(),
+      mainImg: flatImg,
+      tryonImg: tryonImg,
+      inLaundry: false,
+      ...meta,
+      createdAt: Date.now()
+    };
+    await dbPut('garments', item);
+    garments.unshift(item);
+    renderWardrobe();
+
+    if (aiErr) setStatus(`已收入「${targetCat}」，但 AI 识衣失败：${aiErr}`, { err: true, autoHide: 6000 });
+    else setStatus(`已收入「${item.name}」到${targetCat}`, { autoHide: 2800 });
   }
 
   /* ==================== Garment Detail Modal ==================== */
@@ -1550,22 +1647,41 @@
     $('btn-toggle-laundry').className = inLaundry ? 'btn btn-sm btn-primary' : 'btn btn-sm';
   }
 
+  function renderGarmentModalSlots(g) {
+    if (g.mainImg) {
+      $('gm-main-img').src = g.mainImg;
+      $('gm-main-img').classList.remove('hidden');
+      $('gm-main-del').classList.remove('hidden');
+      $('gm-main-cap').classList.remove('hidden');
+      $('gm-main-empty').classList.add('hidden');
+    } else {
+      $('gm-main-img').src = '';
+      $('gm-main-img').classList.add('hidden');
+      $('gm-main-del').classList.add('hidden');
+      $('gm-main-cap').classList.add('hidden');
+      $('gm-main-empty').classList.remove('hidden');
+    }
+    if (g.tryonImg) {
+      $('gm-tryon-img').src = g.tryonImg;
+      $('gm-tryon-img').classList.remove('hidden');
+      $('gm-tryon-del').classList.remove('hidden');
+      $('gm-tryon-cap').classList.remove('hidden');
+      $('gm-tryon-empty').classList.add('hidden');
+    } else {
+      $('gm-tryon-img').src = '';
+      $('gm-tryon-img').classList.add('hidden');
+      $('gm-tryon-del').classList.add('hidden');
+      $('gm-tryon-cap').classList.add('hidden');
+      $('gm-tryon-empty').classList.remove('hidden');
+    }
+  }
+
   function openGarmentModal(id) {
     const g = garments.find(x => x.id === id);
     if (!g) return;
     editingGarmentId = id;
     $('gm-modal-title').textContent = `#${g.num} ${g.name || '单品档案'}`;
-    $('gm-main-img').src = g.mainImg;
-    if (g.tryonImg) {
-      $('gm-tryon-img').src = g.tryonImg;
-      $('gm-tryon-img').classList.remove('hidden');
-      $('gm-tryon-empty').classList.add('hidden');
-      $('gm-tryon-cap').classList.remove('hidden');
-    } else {
-      $('gm-tryon-img').classList.add('hidden');
-      $('gm-tryon-empty').classList.remove('hidden');
-      $('gm-tryon-cap').classList.add('hidden');
-    }
+    renderGarmentModalSlots(g);
     updateLaundryModalUI(!!g.inLaundry);
     $('gm-name').value = g.name || '';
     $('gm-cat').value = g.category || '上装';
@@ -1574,6 +1690,31 @@
     $('gm-season').value = g.season || '四季';
     $('gm-notes').value = g.notes || '';
     $('modal-garment').classList.add('show');
+  }
+
+  function openReuseTryonPicker(mode) {
+    reuseTargetMode = mode;
+    const pool = [];
+    const seen = new Set();
+    for (const item of garments) {
+      const src = item.tryonImg || item.mainImg;
+      if (src && !seen.has(src)) {
+        seen.add(src);
+        pool.push({ src, label: `#${item.num} ${item.name}` });
+      }
+    }
+    if (!pool.length) {
+      setStatus('衣橱里还没有可复用的照片哦', { err: true, autoHide: 2500 });
+      return;
+    }
+    $('reuse-tryon-grid').innerHTML = pool.map((p, idx) => `
+      <div class="garment-card" data-reuse-idx="${idx}">
+        <div class="garment-thumb"><img src="${p.src}" alt=""></div>
+        <div class="garment-meta"><div class="garment-name">${escHtml(p.label)}</div></div>
+      </div>
+    `).join('');
+    window._reusePool = pool;
+    $('modal-reuse-tryon').classList.add('show');
   }
 
   /* ==================== Styling Engine ==================== */
@@ -1586,7 +1727,7 @@
         }
         const g = garments.find(x => String(x.num) === String(num).replace('#', ''));
         if (!g) return '';
-        return `<div class="outfit-piece"><img src="${g.mainImg}" alt=""><div class="outfit-piece-label">#${g.num} ${escHtml(g.name)}</div></div>`;
+        return `<div class="outfit-piece"><img src="${getDisplayImg(g)}" alt=""><div class="outfit-piece-label">#${g.num} ${escHtml(g.name)}</div></div>`;
       }).join('');
 
       const actionBtn = isSavedList
@@ -2029,9 +2170,38 @@ ${guide || '（本次为纯文字追问）'}
       renderWardrobe();
     });
 
-    $('fab-add').addEventListener('click', () => $('batch-add-files').click());
-    $('btn-empty-add').addEventListener('click', () => $('batch-add-files').click());
-    $('batch-add-files').addEventListener('change', (e) => { handleBatchAdd(e.target.files); e.target.value = ''; });
+    $('fab-add').addEventListener('click', openAddGarmentModal);
+    $('btn-empty-add').addEventListener('click', openAddGarmentModal);
+
+    // Add New Garment Modal events
+    $('add-cat-chips').addEventListener('click', (e) => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      addDraft.category = c.dataset.cat;
+      renderAddDraftUI();
+    });
+    $('add-slot-flat').addEventListener('click', (e) => {
+      if (e.target.id === 'add-flat-del') { addDraft.flatImg = null; renderAddDraftUI(); return; }
+      $('add-flat-file').click();
+    });
+    $('add-slot-tryon').addEventListener('click', (e) => {
+      if (e.target.id === 'add-tryon-del') { addDraft.tryonImg = null; renderAddDraftUI(); return; }
+      $('add-tryon-file').click();
+    });
+    $('add-flat-file').addEventListener('change', async (e) => {
+      if (!e.target.files[0]) return;
+      addDraft.flatImg = await compressImage(e.target.files[0], 760, 0.82);
+      renderAddDraftUI();
+      e.target.value = '';
+    });
+    $('add-tryon-file').addEventListener('change', async (e) => {
+      if (!e.target.files[0]) return;
+      addDraft.tryonImg = await compressImage(e.target.files[0], 760, 0.82);
+      renderAddDraftUI();
+      e.target.value = '';
+    });
+    $('btn-add-reuse-tryon').addEventListener('click', () => openReuseTryonPicker('add'));
+    $('btn-confirm-add').addEventListener('click', confirmAddGarment);
 
     $('wardrobe-grid').addEventListener('click', (e) => {
       const card = e.target.closest('.garment-card');
@@ -2082,15 +2252,47 @@ ${guide || '（本次为纯文字追问）'}
       fetchCityWeather(activeCity);
     });
 
-    // Garment modal
-    $('slot-main').addEventListener('click', () => $('gm-main-file').click());
-    $('slot-tryon').addEventListener('click', () => $('gm-tryon-file').click());
+    // Garment modal (independent replace & delete for flat & try-on slots)
+    $('slot-main').addEventListener('click', async (e) => {
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (!g) return;
+      if (e.target.id === 'gm-main-del') {
+        if (!g.tryonImg) {
+          setStatus('这件衣服只剩这一张图了，如果想整件删掉请点左下「移除这件」', { err: true, autoHide: 3200 });
+          return;
+        }
+        g.mainImg = null;
+        await dbPut('garments', g);
+        renderGarmentModalSlots(g);
+        renderWardrobe();
+        setStatus('已删除旧实物图，可随时补传新图', { autoHide: 2200 });
+        return;
+      }
+      $('gm-main-file').click();
+    });
+    $('slot-tryon').addEventListener('click', async (e) => {
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (!g) return;
+      if (e.target.id === 'gm-tryon-del') {
+        if (!g.mainImg) {
+          setStatus('这件衣服只剩这一张图了，如果想整件删掉请点左下「移除这件」', { err: true, autoHide: 3200 });
+          return;
+        }
+        g.tryonImg = null;
+        await dbPut('garments', g);
+        renderGarmentModalSlots(g);
+        renderWardrobe();
+        setStatus('已删除旧上身照，可随时重拍补传', { autoHide: 2200 });
+        return;
+      }
+      $('gm-tryon-file').click();
+    });
     $('gm-main-file').addEventListener('change', async (e) => {
       if (!e.target.files[0]) return;
       const g = garments.find(x => x.id === editingGarmentId);
       if (!g) return;
       g.mainImg = await compressImage(e.target.files[0], 760, 0.82);
-      $('gm-main-img').src = g.mainImg;
+      renderGarmentModalSlots(g);
       e.target.value = '';
     });
     $('gm-tryon-file').addEventListener('change', async (e) => {
@@ -2098,10 +2300,7 @@ ${guide || '（本次为纯文字追问）'}
       const g = garments.find(x => x.id === editingGarmentId);
       if (!g) return;
       g.tryonImg = await compressImage(e.target.files[0], 760, 0.82);
-      $('gm-tryon-img').src = g.tryonImg;
-      $('gm-tryon-img').classList.remove('hidden');
-      $('gm-tryon-empty').classList.add('hidden');
-      $('gm-tryon-cap').classList.remove('hidden');
+      renderGarmentModalSlots(g);
       e.target.value = '';
     });
 
@@ -2114,42 +2313,24 @@ ${guide || '（本次为纯文字追问）'}
       renderWardrobe();
     });
 
-    $('btn-reuse-tryon').addEventListener('click', () => {
-      const pool = [];
-      const seen = new Set();
-      for (const item of garments) {
-        const src = item.tryonImg || item.mainImg;
-        if (src && !seen.has(src)) {
-          seen.add(src);
-          pool.push({ src, label: `#${item.num} ${item.name}` });
-        }
-      }
-      if (!pool.length) {
-        setStatus('衣橱里还没有可复用的照片哦', { err: true, autoHide: 2500 });
-        return;
-      }
-      $('reuse-tryon-grid').innerHTML = pool.map((p, idx) => `
-        <div class="garment-card" data-reuse-idx="${idx}">
-          <div class="garment-thumb"><img src="${p.src}" alt=""></div>
-          <div class="garment-meta"><div class="garment-name">${escHtml(p.label)}</div></div>
-        </div>
-      `).join('');
-      window._reusePool = pool;
-      $('modal-reuse-tryon').classList.add('show');
-    });
+    $('btn-reuse-tryon').addEventListener('click', () => openReuseTryonPicker('edit'));
 
     $('reuse-tryon-grid').addEventListener('click', (e) => {
       const card = e.target.closest('[data-reuse-idx]');
       if (!card || !window._reusePool) return;
       const picked = window._reusePool[Number(card.dataset.reuseIdx)];
-      const g = garments.find(x => x.id === editingGarmentId);
-      if (g && picked) {
-        g.tryonImg = picked.src;
-        $('gm-tryon-img').src = g.tryonImg;
-        $('gm-tryon-img').classList.remove('hidden');
-        $('gm-tryon-empty').classList.add('hidden');
-        $('gm-tryon-cap').classList.remove('hidden');
-        setStatus('已复用该上身照，记得点「保存修改」', { autoHide: 2500 });
+      if (picked) {
+        if (reuseTargetMode === 'add') {
+          addDraft.tryonImg = picked.src;
+          renderAddDraftUI();
+        } else {
+          const g = garments.find(x => x.id === editingGarmentId);
+          if (g) {
+            g.tryonImg = picked.src;
+            renderGarmentModalSlots(g);
+            setStatus('已绑定到这件衣服的上身照，记得点「保存修改」', { autoHide: 2500 });
+          }
+        }
       }
       $('modal-reuse-tryon').classList.remove('show');
     });
@@ -2158,7 +2339,7 @@ ${guide || '（本次为纯文字追问）'}
       const g = garments.find(x => x.id === editingGarmentId);
       if (!g) return;
       try {
-        setStatus('正在结合主图与上身照重新识别...', { loading: true });
+        setStatus('正在结合实物图与上身照重新识别...', { loading: true });
         const curCat = $('gm-cat').value;
         const ai = await analyzeGarmentImages(g.mainImg, g.tryonImg, curCat);
         if (ai.name) $('gm-name').value = ai.name;
@@ -2167,13 +2348,6 @@ ${guide || '（本次为纯文字追问）'}
         if (ai.color) $('gm-color').value = ai.color;
         if (ai.season) $('gm-season').value = ai.season;
         if (ai.notes) $('gm-notes').value = ai.notes;
-        if (ai.isTryOn && !g.tryonImg) {
-          g.tryonImg = g.mainImg;
-          $('gm-tryon-img').src = g.tryonImg;
-          $('gm-tryon-img').classList.remove('hidden');
-          $('gm-tryon-empty').classList.add('hidden');
-          $('gm-tryon-cap').classList.remove('hidden');
-        }
         setStatus('识别已更新，记得点「保存修改」', { autoHide: 2600 });
       } catch (e) { setStatus(e.message, { err: true }); }
     });
@@ -2230,7 +2404,7 @@ ${guide || '（本次为纯文字追问）'}
       if (!clean.length) { setStatus('没有干净可选的衣服哦', { err: true, autoHide: 2500 }); return; }
       $('pick-grid').innerHTML = clean.map(g => `
         <div class="garment-card ${g.id === selectedHeroId ? 'selected' : ''}" data-pick="${g.id}">
-          <div class="garment-thumb"><img src="${g.mainImg}" alt=""><span class="badge-num">#${g.num}</span></div>
+          <div class="garment-thumb"><img src="${getDisplayImg(g)}" alt=""><span class="badge-num">#${g.num}</span></div>
           <div class="garment-meta"><div class="garment-name">${escHtml(g.name)}</div></div>
         </div>
       `).join('');
@@ -2246,7 +2420,7 @@ ${guide || '（本次为纯文字追问）'}
         $('hero-selected-box').classList.remove('hidden');
         $('hero-selected-box').innerHTML = `
           <div class="row" style="background:var(--bg);padding:8px;border-radius:10px;">
-            <img src="${g.mainImg}" style="width:46px;height:58px;object-fit:cover;border-radius:6px;">
+            <img src="${getDisplayImg(g)}" style="width:46px;height:58px;object-fit:cover;border-radius:6px;">
             <div><div style="font-size:13.5px;">#${g.num} ${escHtml(g.name)}</div><div class="helper">${escHtml([g.category, g.fit, g.color].filter(Boolean).join(' · '))}</div></div>
           </div>
         `;
