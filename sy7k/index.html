@@ -840,7 +840,7 @@
     </div>
 
     <div class="row-between mb-12">
-      <span class="helper">可结合主图与上身照重新识别</span>
+      <button class="btn btn-sm" id="btn-reuse-tryon">复用已有上身照</button>
       <button class="btn btn-sm btn-soft" id="btn-gm-reanalyze">AI 重新识别</button>
     </div>
 
@@ -903,6 +903,18 @@
       <button class="modal-close" data-close="modal-pick">×</button>
     </div>
     <div id="pick-grid" class="garment-grid"></div>
+  </div>
+</div>
+
+<!-- MODAL: Reuse existing try-on photo -->
+<div class="modal-mask" id="modal-reuse-tryon">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span class="modal-title">点选一张已有上身照复用</span>
+      <button class="modal-close" data-close="modal-reuse-tryon">×</button>
+    </div>
+    <p class="helper mb-12">全身对镜自拍里如果同时穿了上衣和下装，直接点下面复用同一张，不用重复从相册传。</p>
+    <div id="reuse-tryon-grid" class="garment-grid"></div>
   </div>
 </div>
 
@@ -1435,7 +1447,7 @@
           <img src="${g.mainImg}" alt="">
           <span class="badge-num">#${g.num}</span>
           ${g.inLaundry ? '<span class="badge-laundry">待洗</span>' : ''}
-          <span class="badge-photo-state ${g.tryonImg ? 'dual' : 'single'}">${g.tryonImg ? '双图' : '缺上身'}</span>
+          <span class="badge-photo-state ${g.tryonImg ? 'dual' : 'single'}">${g.tryonImg ? (g.tryonImg === g.mainImg ? '有上身' : '双图') : '缺上身'}</span>
         </div>
         <div class="garment-meta">
           <div class="garment-name">${escHtml(g.name || '未命名单品')}</div>
@@ -1445,22 +1457,27 @@
     `).join('');
   }
 
-  async function analyzeGarmentImages(mainImg, tryonImg) {
+  async function analyzeGarmentImages(mainImg, tryonImg, hintCat = '') {
     const imgs = [mainImg];
     let extraNote = '';
-    if (tryonImg) {
+    if (tryonImg && tryonImg !== mainImg) {
       imgs.push(tryonImg);
-      extraNote = '第二张是这件衣服穿在用户身上的实拍图，请重点观察真实上身垂感、衣长位置、领口修饰度与松紧度。';
+      extraNote += '第二张是这件衣服穿在用户身上的实拍图，请重点观察真实上身垂感、衣长位置、领口修饰度与松紧度。';
+    }
+    const validCats = ['上装', '下装', '连衣裙', '外套', '鞋包'];
+    if (validCats.includes(hintCat)) {
+      extraNote += `【特别注意】用户是在「${hintCat}」分类里上传的。如果照片里穿着整套衣服，请只识别并描述其中的「${hintCat}」，并且 category 必须填 "${hintCat}"！`;
     }
     const prompt = `你是专业的个人穿搭顾问。请看这件衣服的图片。${extraNote}
 返回严格 JSON（不要多余文字）：
 {
-  "name": "简短好懂的单品名称，如 燕麦色V领修身针织衫",
+  "name": "简短好懂的单品名称，如 复古蓝高腰阔腿牛仔裤",
   "category": "上装|下装|连衣裙|外套|鞋包 之一",
   "fit": "修身|合身|微宽松|宽松 之一",
-  "color": "准确主色系，如 暖米白、深炭灰、复古蓝",
+  "color": "准确主色系，如 复古蓝、暖米白、深炭灰",
   "season": "夏|春秋|冬|秋冬|四季 之一",
-  "notes": "用1-2句大白话写清领口/腰线/面料垂感/衣长等关键细节，若有上身照请写明真实上身效果"
+  "isTryOn": true或false（如果图片里是真人穿着这件衣服的对镜自拍/上身实拍，填 true；如果是平铺图、挂拍图或网店纯商品图，填 false）,
+  "notes": "用1-2句大白话写清领口/腰线/面料垂感/衣长等关键细节，若是上身照请写明真实上身效果"
 }`;
     return await callGemini({ prompt, images: imgs, jsonMode: true });
   }
@@ -1469,21 +1486,45 @@
     if (!files || !files.length) return;
     const arr = Array.from(files);
     const hasKey = !!getApiKey();
+    const validCats = ['上装', '下装', '连衣裙', '外套', '鞋包'];
+    const targetCat = validCats.includes(activeCat) ? activeCat : '';
+    let lastAiErr = '';
 
     for (let i = 0; i < arr.length; i++) {
-      setStatus(`正在收入第 ${i + 1} / ${arr.length} 件衣服${hasKey ? '并自动识别标签' : ''}...`, { loading: true });
+      setStatus(`正在收入第 ${i + 1} / ${arr.length} 件${targetCat || '衣服'}${hasKey ? '并自动识别' : ''}...`, { loading: true });
       try {
         const mainImg = await compressImage(arr[i], 760, 0.82);
-        let meta = { name: `新单品 ${nextGarmentNum()}`, category: '上装', fit: '合身', color: '', season: '春秋', notes: '' };
+        let meta = {
+          name: `新${targetCat || '单品'} ${nextGarmentNum()}`,
+          category: targetCat || '上装',
+          fit: '合身',
+          color: '',
+          season: '春秋',
+          notes: ''
+        };
+        let detectedTryOn = false;
         if (hasKey) {
-          try { meta = { ...meta, ...(await analyzeGarmentImages(mainImg, null)) }; }
-          catch { meta.notes = '（暂未自动识别，可点开补充）'; }
+          try {
+            const ai = await analyzeGarmentImages(mainImg, null, targetCat);
+            if (ai.isTryOn === true) detectedTryOn = true;
+            meta = {
+              name: ai.name || meta.name,
+              category: targetCat || (validCats.includes(ai.category) ? ai.category : meta.category),
+              fit: ai.fit || meta.fit,
+              color: ai.color || meta.color,
+              season: ai.season || meta.season,
+              notes: ai.notes || meta.notes
+            };
+          } catch (e) {
+            lastAiErr = e.message || '识别接口出错';
+            meta.notes = `（自动识别失败：${lastAiErr}，可点「AI 重新识别」重试）`;
+          }
         }
         const item = {
           id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           num: nextGarmentNum(),
           mainImg,
-          tryonImg: null,
+          tryonImg: detectedTryOn ? mainImg : null,
           inLaundry: false,
           ...meta,
           createdAt: Date.now()
@@ -1492,10 +1533,14 @@
         garments.unshift(item);
         renderWardrobe();
       } catch (e) {
-        setStatus(`第 ${i + 1} 张处理失败：${e.message}`, { err: true, autoHide: 4000 });
+        setStatus(`第 ${i + 1} 张处理失败：${e.message}`, { err: true, autoHide: 4500 });
       }
     }
-    setStatus(hasKey ? `已收入 ${arr.length} 件衣服并完成建档` : `已收入 ${arr.length} 件（填入 API Key 后可自动识衣）`, { autoHide: 3000 });
+    if (lastAiErr) {
+      setStatus(`已收入衣橱，但 AI 识衣失败：${lastAiErr}`, { err: true, autoHide: 6000 });
+    } else {
+      setStatus(hasKey ? `已收入 ${arr.length} 件并完成建档` : `已收入 ${arr.length} 件（填入 API Key 后可自动识衣）`, { autoHide: 3000 });
+    }
   }
 
   /* ==================== Garment Detail Modal ==================== */
@@ -2069,18 +2114,66 @@ ${guide || '（本次为纯文字追问）'}
       renderWardrobe();
     });
 
+    $('btn-reuse-tryon').addEventListener('click', () => {
+      const pool = [];
+      const seen = new Set();
+      for (const item of garments) {
+        const src = item.tryonImg || item.mainImg;
+        if (src && !seen.has(src)) {
+          seen.add(src);
+          pool.push({ src, label: `#${item.num} ${item.name}` });
+        }
+      }
+      if (!pool.length) {
+        setStatus('衣橱里还没有可复用的照片哦', { err: true, autoHide: 2500 });
+        return;
+      }
+      $('reuse-tryon-grid').innerHTML = pool.map((p, idx) => `
+        <div class="garment-card" data-reuse-idx="${idx}">
+          <div class="garment-thumb"><img src="${p.src}" alt=""></div>
+          <div class="garment-meta"><div class="garment-name">${escHtml(p.label)}</div></div>
+        </div>
+      `).join('');
+      window._reusePool = pool;
+      $('modal-reuse-tryon').classList.add('show');
+    });
+
+    $('reuse-tryon-grid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-reuse-idx]');
+      if (!card || !window._reusePool) return;
+      const picked = window._reusePool[Number(card.dataset.reuseIdx)];
+      const g = garments.find(x => x.id === editingGarmentId);
+      if (g && picked) {
+        g.tryonImg = picked.src;
+        $('gm-tryon-img').src = g.tryonImg;
+        $('gm-tryon-img').classList.remove('hidden');
+        $('gm-tryon-empty').classList.add('hidden');
+        $('gm-tryon-cap').classList.remove('hidden');
+        setStatus('已复用该上身照，记得点「保存修改」', { autoHide: 2500 });
+      }
+      $('modal-reuse-tryon').classList.remove('show');
+    });
+
     $('btn-gm-reanalyze').addEventListener('click', async () => {
       const g = garments.find(x => x.id === editingGarmentId);
       if (!g) return;
       try {
         setStatus('正在结合主图与上身照重新识别...', { loading: true });
-        const ai = await analyzeGarmentImages(g.mainImg, g.tryonImg);
+        const curCat = $('gm-cat').value;
+        const ai = await analyzeGarmentImages(g.mainImg, g.tryonImg, curCat);
         if (ai.name) $('gm-name').value = ai.name;
         if (ai.category) $('gm-cat').value = ai.category;
         if (ai.fit) $('gm-fit').value = ai.fit;
         if (ai.color) $('gm-color').value = ai.color;
         if (ai.season) $('gm-season').value = ai.season;
         if (ai.notes) $('gm-notes').value = ai.notes;
+        if (ai.isTryOn && !g.tryonImg) {
+          g.tryonImg = g.mainImg;
+          $('gm-tryon-img').src = g.tryonImg;
+          $('gm-tryon-img').classList.remove('hidden');
+          $('gm-tryon-empty').classList.add('hidden');
+          $('gm-tryon-cap').classList.remove('hidden');
+        }
         setStatus('识别已更新，记得点「保存修改」', { autoHide: 2600 });
       } catch (e) { setStatus(e.message, { err: true }); }
     });
