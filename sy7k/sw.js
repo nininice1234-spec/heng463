@@ -1,4 +1,4 @@
-const CACHE_NAME = 'suyi-wardrobe-v5';
+const CACHE_NAME = 'suyi-wardrobe-v6';
 const STATIC_ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {
