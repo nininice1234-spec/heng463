@@ -1040,6 +1040,10 @@
     </div>
 
     <button class="btn btn-primary btn-block" id="btn-save-profile">保存档案与设置</button>
+    <div class="row-between mt-12">
+      <span class="helper">当前版本：v6（数据仅存本机）</span>
+      <button class="btn btn-sm" id="btn-force-update" type="button">刷新到最新版</button>
+    </div>
   </div>
 </div>
 
@@ -1379,7 +1383,7 @@
       let s = 0;
       const ver = n.match(/gemini-(\d+(?:\.\d+)?)/);
       if (ver) s += parseFloat(ver[1]) * 100;
-      if (/flash-latest/.test(n)) s += 380;
+      if (/flash-latest/.test(n)) s += 260;
       if (/flash/.test(n)) s += 40;
       if (/lite/.test(n)) s -= 15;
       if (/preview|exp/.test(n)) s -= 5;
@@ -2657,6 +2661,20 @@ ${guide || '（本次为纯文字追问）'}
       e.target.value = '';
     });
 
+    $('btn-force-update').addEventListener('click', async () => {
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+      } catch {}
+      location.href = location.pathname + '?v=' + Date.now();
+    });
+
     document.querySelectorAll('.modal-close').forEach(b => {
       b.addEventListener('click', () => $(b.dataset.close).classList.remove('show'));
     });
@@ -2682,7 +2700,14 @@ ${guide || '（本次为纯文字追问）'}
     bindEvents();
     fetchCityWeather(activeCity);
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadCtrl = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadCtrl && !window._swReloaded) {
+          window._swReloaded = true;
+          location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
     }
   }
 
