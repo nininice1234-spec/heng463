@@ -1359,8 +1359,8 @@
     finally { clearTimeout(t); }
   }
 
-  async function resolveFlashModel(apiKey) {
-    if (cachedModelName) return cachedModelName;
+  async function getRankedFlashModels(apiKey) {
+    if (window._cachedModelList && window._cachedModelList.length) return window._cachedModelList;
     const res = await fetchWithTimeout(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
       { method: 'GET' },
@@ -1371,16 +1371,26 @@
     const models = (data.models || []).filter(m =>
       Array.isArray(m.supportedGenerationMethods) &&
       m.supportedGenerationMethods.includes('generateContent') &&
-      /gemini/i.test(m.name) && /flash/i.test(m.name) &&
-      !/lite|8b|thinking|tts|image-generation|live|audio/i.test(m.name)
+      /gemini/i.test(m.name) &&
+      !/embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image-generation/i.test(m.name)
     );
-    models.sort((a, b) => {
-      const score = (n) => /gemini-2\.5-flash$/i.test(n) ? 100 : /gemini-2\.5-flash/i.test(n) ? 90 : /gemini-2\.0-flash$/i.test(n) ? 80 : 50;
-      return score(b.name) - score(a.name);
-    });
-    const pick = models[0]?.name || 'models/gemini-2.5-flash';
-    cachedModelName = pick.startsWith('models/') ? pick : `models/${pick}`;
-    return cachedModelName;
+    const rank = (name) => {
+      const n = name.toLowerCase();
+      let s = 0;
+      const ver = n.match(/gemini-(\d+(?:\.\d+)?)/);
+      if (ver) s += parseFloat(ver[1]) * 100;
+      if (/flash-latest/.test(n)) s += 380;
+      if (/flash/.test(n)) s += 40;
+      if (/lite/.test(n)) s -= 15;
+      if (/preview|exp/.test(n)) s -= 5;
+      if (/pro/.test(n)) s -= 20;
+      return s;
+    };
+    models.sort((a, b) => rank(b.name) - rank(a.name));
+    const names = models.map(m => (m.name.startsWith('models/') ? m.name : `models/${m.name}`));
+    const unique = [...new Set([...names, 'models/gemini-flash-latest'])];
+    window._cachedModelList = unique;
+    return unique;
   }
 
   function dataUrlToPart(dataUrl) {
@@ -1395,10 +1405,10 @@
       openProfileModal();
       throw new Error('请先在「我的档案」里填入你的 Google Gemini API Key');
     }
-    if (onProgress) onProgress('正在连接最新 Gemini 视觉模型...');
-    const model = await resolveFlashModel(apiKey);
-    const shortModel = model.replace('models/', '');
-    if (onProgress) onProgress(`正在用 ${shortModel} 亲眼看图分析...`);
+    if (onProgress) onProgress('正在查询当前可用最新 Gemini 模型...');
+    const candidates = cachedModelName
+      ? [cachedModelName, ...(await getRankedFlashModels(apiKey)).filter(m => m !== cachedModelName)]
+      : await getRankedFlashModels(apiKey);
 
     const parts = [];
     for (const img of images) if (img) parts.push(dataUrlToPart(img));
@@ -1412,37 +1422,55 @@
       }
     };
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     let lastErr = null;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        const res = await fetchWithTimeout(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        }, 40000);
-        if (res.status === 429 || res.status === 503) {
-          if (attempt === 1) {
-            if (onProgress) onProgress('接口稍忙，2 秒后自动重试...');
-            await new Promise(r => setTimeout(r, 2200));
-            continue;
+    for (const model of candidates.slice(0, 8)) {
+      const shortModel = model.replace('models/', '');
+      if (onProgress) onProgress(`正在用 ${shortModel} 亲眼看图分析...`);
+      const url = `https://generativelanguage.googleapis.com/v1beta/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const res = await fetchWithTimeout(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }, 40000);
+
+          if (res.status === 404) {
+            lastErr = new Error(`${shortModel} 已下线 (404)`);
+            if (cachedModelName === model) cachedModelName = null;
+            break; // try next available model immediately
           }
-          throw new Error(`接口当前繁忙 (${res.status})，请稍等几秒再试`);
+          if (res.status === 429 || res.status === 503) {
+            if (attempt === 1) {
+              if (onProgress) onProgress(`${shortModel} 稍忙，2 秒后自动重试...`);
+              await new Promise(r => setTimeout(r, 2200));
+              continue;
+            }
+            lastErr = new Error(`${shortModel} 当前繁忙 (${res.status})`);
+            break; // try next model
+          }
+          if (!res.ok) {
+            const errTxt = await res.text().catch(() => '');
+            if (/not available|not found|deprecated|not supported/i.test(errTxt)) {
+              lastErr = new Error(`${shortModel} 暂不可用`);
+              break;
+            }
+            throw new Error(`请求失败 (${res.status})：${errTxt.slice(0, 120)}`);
+          }
+          const data = await res.json();
+          const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+          if (!text) throw new Error('模型未返回有效内容，请换张清晰的图再试');
+          cachedModelName = model;
+          if (!jsonMode) return text;
+          return JSON.parse(text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+        } catch (e) {
+          lastErr = e.name === 'AbortError' ? new Error('看图分析超时了，请再点一次试试') : e;
+          if (e.name !== 'AbortError') break;
         }
-        if (!res.ok) {
-          const errTxt = await res.text().catch(() => '');
-          throw new Error(`请求失败 (${res.status})：${errTxt.slice(0, 120)}`);
-        }
-        const data = await res.json();
-        const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-        if (!text) throw new Error('模型未返回有效内容，请换张清晰的图再试');
-        if (!jsonMode) return text;
-        return JSON.parse(text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-      } catch (e) {
-        lastErr = e.name === 'AbortError' ? new Error('看图分析超时了，请再点一次试试') : e;
       }
     }
-    throw lastErr;
+    throw lastErr || new Error('暂未找到可用的 Gemini 模型，请检查 API Key 额度');
   }
 
   function buildProfileSummary() {
@@ -2578,6 +2606,7 @@ ${guide || '（本次为纯文字追问）'}
 
       localStorage.setItem('suyi_gemini_key', $('pf-apikey').value.trim());
       cachedModelName = null;
+      window._cachedModelList = null;
 
       const pin = $('pf-pin').value.trim().replace(/\D/g, '');
       if (pin.length === 4) {
